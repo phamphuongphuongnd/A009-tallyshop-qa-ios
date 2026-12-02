@@ -1,0 +1,20 @@
+# A009 iOS Maestro suite (qa/ios/run-ios.sh runs it once per lane). 01 starts from a fresh install and loads the sample
+# shops; every later flow relaunches the app (Maestro stops it first), so a failed step does not hide the next flow.
+# Flows 02–05 read the sample numbers (product.md §8, November 2026) before 06+ change data; 12 (app lock) is last.
+flows:
+  - "*"
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - 01_onboarding
+    - 02_overview
+    - 03_listings
+    - 04_orders
+    - 05_ads_payouts
+    - 06_order_refund
+    - 07_deposit_sheet
+    - 08_import_csv
+    - 09_report_pdf
+    - 10_deep_links
+    - 11_backup
+    - 12_app_lock

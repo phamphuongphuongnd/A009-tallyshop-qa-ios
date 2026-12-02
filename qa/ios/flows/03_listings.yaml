@@ -1,0 +1,46 @@
+appId: com.mandaglobalvn.tallyshop
+name: 03_listings
+---
+# S-06 + S-07 (§8.4): Cedar & Smoke net −$50.21, ROAS 1.90× < break-even 3.54×.
+# Gap review: S-07 "See all" → S-10 chip "Orders of: Cedar & Smoke…", ✕ clears it.
+- runFlow: common/launch.yaml
+- tapOn: "Listings"
+- extendedWaitUntil:
+    visible: "Search listings"
+    timeout: 10000
+- runFlow:
+    when:
+      notVisible: "Period: Last month.*"
+    commands:
+      - runFlow: common/last_month.yaml
+- takeScreenshot: ${LANE}_03a_listings
+- scrollUntilVisible:
+    element:
+      text: ".*50\\.21.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_03b_cedar_card
+- tapOn: "Cedar & Smoke Candle 12 oz.*"
+- extendedWaitUntil:
+    visible: ".*1\\.90×.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_03c_detail_top
+- scrollUntilVisible:
+    element:
+      text: ".*3\\.54×.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_03d_detail_roas
+- scrollUntilVisible:
+    element:
+      text: "See all"
+    timeout: 20000
+- takeScreenshot: ${LANE}_03e_detail_orders
+- tapOn: "See all"
+- extendedWaitUntil:
+    visible: ".*Orders of: Cedar.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_03f_orders_of_cedar
+- tapOn: "Clear the filter.*"
+- extendedWaitUntil:
+    notVisible: ".*Orders of: Cedar.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_03g_filter_cleared

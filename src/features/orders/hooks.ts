@@ -1,0 +1,146 @@
+/**
+ * React side of S-10 … S-12 (the screens come later, Phase 2 (b)). Shop + period and the engine model come from the
+ * shared state (`@/state`, 2C); the pure functions still take shop ids / period as parameters. Every DB read is a
+ * `useLive` query or the shared model, so a write anywhere refreshes the numbers.
+ */
+import { useReducer, useState } from 'react';
+
+import { db } from '@/db/client';
+import { getShop } from '@/db/repos/shops';
+import { useLive } from '@/db/useLive';
+import { t } from '@/i18n';
+import { useEngineModel, useShopAndPeriod } from '@/state';
+
+import { deleteOrderWithUndo, getOrderDetail, removeRefundWithUndo } from './orderDetail';
+import {
+  hasErrors,
+  isOrderFormDirty,
+  newOrderForm,
+  offsiteDisabled,
+  orderFormReducer,
+  orderFormSummary,
+  validateOrderForm,
+  type OrderFieldKey,
+  type OrderFormErrors,
+  type OrderFormValues,
+  type SummaryContext,
+} from './orderForm';
+import { emptyText, orderChips, ordersListView, type OrderFilter } from './ordersList';
+import { findDuplicateOrder, listingChoices, loadOrderForEdit, saveOrderForm, variationChoices } from './orderSave';
+
+/**
+ * S-10: the shop(s) and period on screen, search box, filter chips and the grouped rows. `periodLabel` = the header's
+ * period text ("Nov 2026") for the empty state "No orders in Nov 2026".
+ */
+export function useOrdersList(o: { periodLabel: string; initialFilter?: OrderFilter; listingId?: number | null }) {
+  'use no memo';
+  const [filter, setFilter] = useState<OrderFilter>(o.initialFilter ?? 'all');
+  const [query, setQuery] = useState('');
+  const { model, shopIds, sp } = useEngineModel('selected');
+  const view = ordersListView(model, { shopIds, period: sp.period, filter, query, listingId: o.listingId });
+  return {
+    filter,
+    setFilter,
+    query,
+    setQuery,
+    ...view,
+    chipsOf: orderChips,
+    /** Shown when `rows` is empty. */
+    empty: view.rows.length === 0 ? emptyText({ periodLabel: o.periodLabel, filter, query, totalInPeriod: view.totalInPeriod }) : null,
+    /** Shop name on rows at All shops. */
+    showShop: sp.isAll,
+    /** "Add order" / "Import CSV" at All shops ask "Which shop?" first (null = ask). */
+    addShopId: sp.isAll ? null : (sp.shop?.id ?? null),
+    /** Name for the "orders of one listing" chip (S-07 "See all"); null without that filter. */
+    listingName: o.listingId ? (model.listingById.get(o.listingId)?.name ?? t('orders:s10.unknownListing')) : null,
+  };
+}
+
+/** S-12: detail + actions. `detail` undefined = the order is gone ("This order was deleted."). */
+export function useOrderDetail(orderId: number) {
+  'use no memo';
+  // Every shop: the order may belong to any shop, whatever is selected (shared with S-03's totals).
+  const { model } = useEngineModel('all');
+  const detail = useLive(() => getOrderDetail(db, model, orderId), [model, orderId], ['orders', 'order_items', 'refunds']);
+  return {
+    detail,
+    /** "Delete order" after the confirm → { undo } for the 5 s snackbar. */
+    deleteOrder: () => deleteOrderWithUndo(db, orderId),
+    /** "Remove refund" → { undo }. */
+    removeRefund: () => removeRefundWithUndo(db, orderId),
+  };
+}
+
+function initialForm(o: { orderId?: number; shopId: number | null; today: string }): { values: OrderFormValues; summary: SummaryContext; missing: boolean } {
+  const { today } = o;
+  if (o.orderId === undefined) return { values: newOrderForm({ today, shopId: o.shopId }), summary: { today }, missing: false };
+  const data = loadOrderForEdit(db, o.orderId, today);
+  if (!data) return { values: newOrderForm({ today, shopId: o.shopId }), summary: { today }, missing: true };
+  return { ...data, missing: false };
+}
+
+/**
+ * S-11 form: values + reducer, errors of touched fields (all after Save), live summary, dirty flag for
+ * "Discard changes?", listing / variation choices, and Save. A new order starts in the shop on screen; at All shops
+ * the shop is null until "Which shop?" (`dispatch({ type: 'setShop', … })`), unless `shopId` is given.
+ */
+export function useOrderForm(o: { orderId?: number; shopId?: number | null } = {}) {
+  'use no memo';
+  const sp = useShopAndPeriod();
+  const today = sp.today;
+  const [init] = useState(() => initialForm({ orderId: o.orderId, shopId: o.shopId !== undefined ? o.shopId : sp.isAll ? null : (sp.shop?.id ?? null), today }));
+  const [values, dispatch] = useReducer(orderFormReducer, init.values);
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
+  const [submitted, setSubmitted] = useState(false);
+  const [saveErrors, setSaveErrors] = useState<OrderFormErrors>({});
+  const [duplicateOrderId, setDuplicateOrderId] = useState<number | undefined>();
+
+  const shop = useLive(() => (values.shopId === null ? undefined : getShop(db, values.shopId)), [values.shopId], ['shops']);
+  const { model } = useEngineModel('all');
+
+  const check = validateOrderForm(values, {
+    today,
+    orderId: o.orderId,
+    findDuplicate: (shopId, num, exceptId) => findDuplicateOrder(db, shopId, num, exceptId),
+  });
+  const all = { ...check.errors, ...saveErrors };
+  const errors: OrderFormErrors = submitted ? all : Object.fromEntries(Object.entries(all).filter(([k]) => touched.has(k)));
+
+  // A change clears the error a failed save left (the rules above re-check every render).
+  const update: typeof dispatch = (a) => {
+    setSaveErrors({});
+    dispatch(a);
+  };
+
+  return {
+    values,
+    dispatch: update,
+    errors,
+    /** [Open it] next to "Order #3416 is already in Tallyshop." */
+    duplicateOrderId: check.duplicateOrderId ?? duplicateOrderId,
+    /** The order to edit no longer exists. */
+    missing: init.missing,
+    shop,
+    /** "Shop" field only at All shops (§5 S-11). */
+    showShopField: sp.isAll,
+    shopChoices: sp.activeShops,
+    offsiteDisabled: offsiteDisabled(shop),
+    summary: orderFormSummary(model, values, init.summary),
+    dirty: isOrderFormDirty(values, init.values),
+    /** Leaving a field shows its error (§5.0 "Kiểm lỗi khi rời ô và khi Save"). */
+    blur: (field: OrderFieldKey) => setTouched((s) => new Set(s).add(field)),
+    listings: (query?: string) =>
+      values.shopId === null ? [] : listingChoices(db, values.shopId, { query, keepIds: values.items.map((i) => i.listingId).filter((x): x is number => x !== null) }),
+    variations: (listingId: number, keepId?: number | null) => variationChoices(db, listingId, keepId),
+    /** "Save order" → { ok, orderId } or the errors + first field to scroll to. */
+    save: () => {
+      setSubmitted(true);
+      const r = saveOrderForm(db, values, { today, orderId: o.orderId });
+      if (!r.ok) {
+        setSaveErrors(hasErrors(check.errors) ? {} : r.errors);
+        setDuplicateOrderId(r.duplicateOrderId);
+      }
+      return r;
+    },
+  };
+}

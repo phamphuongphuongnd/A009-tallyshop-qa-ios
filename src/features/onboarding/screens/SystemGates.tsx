@@ -1,0 +1,108 @@
+import { usePathname, useRootNavigationState } from 'expo-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { BackHandler, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { registerBackupTask } from '@/backup/backgroundTask';
+import { ensureMigrated } from '@/db';
+import { LockGate } from '@/features/settings/screens/LockGate';
+import { excludeAppFilesFromIcloud } from '@/files/icloud';
+import { useLocked } from '@/lock';
+import { useNotificationSetup } from '@/notifications';
+import { router } from '@/services/router';
+import { useTheme } from '@/theme';
+import { Content, ErrorCard } from '@/ui';
+
+import { firstShopBackLeaves, gateRedirect } from '../onboarding';
+import { leaveFirstShop, useAppGate } from '../index';
+import { NotificationPrePrompt } from './NotificationPrePrompt';
+
+/**
+ * 2E root plug-ins for app/_layout.tsx, around the stack:
+ * 1. database migrations finish before any screen reads SQLite (error card + Try again instead of a crash);
+ * 2. iOS: listings/ + SQLite/ leave iCloud backup; the weekly backup task is registered (+ run-on-return fallback);
+ * 3. reminders planned, notification taps routed; 4. onboarding / first-shop redirect; 5. App lock + app-switcher cover;
+ * 6. the one notification pre-prompt card once the seller has a shop.
+ */
+export function SystemGates({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const { colors } = useTheme();
+
+  useEffect(() => {
+    let alive = true;
+    ensureMigrated().then(
+      () => {
+        if (!alive) return;
+        excludeAppFilesFromIcloud();
+        void registerBackupTask();
+        setReady(true);
+      },
+      () => alive && setFailed(true),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [attempt]);
+
+  if (failed) {
+    return (
+      <SafeAreaView style={[styles.flex, styles.center, { backgroundColor: colors.bg }]}>
+        <Content>
+          <ErrorCard
+            onRetry={() => {
+              setFailed(false);
+              setAttempt((n) => n + 1);
+            }}
+          />
+        </Content>
+      </SafeAreaView>
+    );
+  }
+  if (!ready) return <View style={[styles.flex, { backgroundColor: colors.bg }]} />;
+  return <ReadyGates>{children}</ReadyGates>;
+}
+
+function ReadyGates({ children }: { children: ReactNode }) {
+  useNotificationSetup();
+  const gate = useAppGate();
+  const locked = useLocked();
+  return (
+    <LockGate>
+      {children}
+      <GateRedirect gate={gate} />
+      <NotificationPrePrompt enabled={gate === 'app' && !locked} />
+    </LockGate>
+  );
+}
+
+/**
+ * Sends the router to S-01 / the first-shop editor / the app once the navigator is mounted. Android Back on the
+ * first-shop S-02 goes to S-01 like its ‹ (registered after the navigator's own handler, so it runs first; an open
+ * dialog / sheet is a Modal and takes Back before this).
+ */
+function GateRedirect({ gate }: { gate: ReturnType<typeof useAppGate> }) {
+  const pathname = usePathname();
+  const nav = useRootNavigationState();
+  const mounted = !!nav?.key;
+  useEffect(() => {
+    if (!mounted) return;
+    const to = gateRedirect(gate, pathname);
+    if (to) router.replace(to);
+  }, [gate, pathname, mounted]);
+  useEffect(() => {
+    if (!mounted || !firstShopBackLeaves(gate, pathname)) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      router.replace(leaveFirstShop());
+      return true;
+    });
+    return () => sub.remove();
+  }, [gate, pathname, mounted]);
+  return null;
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  center: { justifyContent: 'center' },
+});

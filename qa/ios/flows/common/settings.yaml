@@ -1,0 +1,7 @@
+appId: com.mandaglobalvn.tallyshop
+---
+- runFlow: launch.yaml
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Backup & restore"
+    timeout: 10000

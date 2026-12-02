@@ -1,0 +1,6 @@
+{
+  "name": "ios-files",
+  "version": "0.1.0",
+  "private": true,
+  "description": "iOS only: keep the database and listing photos out of iCloud / computer backups (A008 G-05) and keep the picked automatic-backup folder across launches with a security-scoped bookmark (G-06)."
+}

@@ -1,0 +1,29 @@
+appId: com.mandaglobalvn.tallyshop
+name: 07_deposit_sheet
+---
+# S-18 formSheet (fitToContents) opened by deep link tallyshop://payouts/deposits/new: Amount keyboard up → "Save" must
+# stay visible (A008 B-48/B-85: iPad sheet ≈ 590×660 pt). Save → the deposit is on Payouts.
+- runFlow: common/launch.yaml
+- openLink: tallyshop://payouts/deposits/new
+- runFlow: common/open_link_confirm.yaml
+- extendedWaitUntil:
+    visible: "Amount"
+    timeout: 15000
+- takeScreenshot: ${LANE}_07a_deposit_sheet
+- tapOn: "Amount"
+- inputText: "12.34"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${LANE}_07b_deposit_keyboard
+- assertVisible: "Save"
+- tapOn: "Save"
+- extendedWaitUntil:
+    notVisible: "Amount"
+    timeout: 10000
+- takeScreenshot: ${LANE}_07c_saved
+- tapOn: "Payouts"
+- scrollUntilVisible:
+    element:
+      text: ".*12\\.34.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_07d_payouts_after

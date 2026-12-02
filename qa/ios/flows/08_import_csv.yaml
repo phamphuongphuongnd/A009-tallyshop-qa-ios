@@ -1,0 +1,40 @@
+appId: com.mandaglobalvn.tallyshop
+name: 08_import_csv
+---
+# S-14 with the iOS Files picker: run-ios.sh copied src/csv/__fixtures__/*.csv into "On My iPhone". The Order Items
+# fixture is the sample's own November → the preview says the orders are already in Tallyshop (or nothing new).
+- runFlow: common/launch.yaml
+- tapOn: "Orders"
+- extendedWaitUntil:
+    visible: "Search order # or listing"
+    timeout: 10000
+- tapOn: "Import CSV"
+- extendedWaitUntil:
+    visible: "Which file?"
+    timeout: 10000
+- takeScreenshot: ${LANE}_08a_choose
+- tapOn: "Order Items.*"
+- scrollUntilVisible:
+    element:
+      text: "Choose CSV file"
+    timeout: 10000
+- tapOn: "Choose CSV file"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${LANE}_08b_picker
+- tapOn:
+    text: "Browse"
+    optional: true
+- tapOn:
+    text: "On My (iPhone|iPad)"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_08c_on_my_iphone
+- tapOn: "willow-wick-order-items-2026-11.*"
+- extendedWaitUntil:
+    visible: ".*already in Tallyshop.*|Nothing new to import.*|.*new order.*|.*can't be read.*"
+    timeout: 30000
+- takeScreenshot: ${LANE}_08d_preview
+- assertVisible: ".*Buyer names and addresses are ignored.*"
+- assertNotVisible: ".*Jane Buyer.*"

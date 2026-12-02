@@ -1,0 +1,8 @@
+appId: com.mandaglobalvn.tallyshop
+---
+# iOS asks 'Open in "Tallyshop"?' for a custom-scheme link opened from outside the app.
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    text: "Open"
+    optional: true

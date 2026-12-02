@@ -1,0 +1,239 @@
+{
+  "s01": {
+    "title": "Welcome",
+    "p1": {
+      "title": "See what each listing really earns.",
+      "subtitle": "After Etsy fees, shipping labels, your costs and Etsy Ads."
+    },
+    "p2": {
+      "title": "Is your ad spend paying off?",
+      "subtitle": "ROAS next to your break-even ROAS, per listing."
+    },
+    "p3": {
+      "title": "Your numbers stay on this phone.",
+      "subtitle": "No Etsy login, no account, no ads. Import the CSV files Etsy lets you download, or type orders in."
+    },
+    "skip": "Skip",
+    "next": "Next",
+    "setUp": "Set up my shop",
+    "explore": "Explore with sample shops",
+    "loading": "Loading sample shops…",
+    "page": "Page {{page}} of {{total}}",
+    "illus": {
+      "fees": "Etsy fees",
+      "labels": "Labels",
+      "costs": "Unit costs",
+      "ads": "Etsy Ads",
+      "listing": "Cedar & Smoke Candle 12 oz",
+      "noLogin": "No login",
+      "noAccount": "No account",
+      "noAds": "No ads",
+      "rows": "22 rows · on this phone"
+    }
+  },
+  "s22": {
+    "title": "Settings",
+    "sections": {
+      "shop": "Shop",
+      "app": "App",
+      "help": "Help"
+    },
+    "shops": "Shops",
+    "feeSchedule": "Fee schedule",
+    "overheads": "Overheads",
+    "labor": "Labor",
+    "whichShop": "Which shop?",
+    "chooseShop": "All shops · choose a shop",
+    "reports": "Reports",
+    "weeklyAds": "Weekly ad spend reminder",
+    "weeklyAdsDay": "Day",
+    "weeklyAdsTime": "Time",
+    "backupReminder": "Backup reminder",
+    "appearanceTitle": "Appearance",
+    "appLock": "App lock",
+    "backup": "Backup & restore",
+    "sampleData": "Sample data",
+    "loadSample": "Load sample shops",
+    "removeSample": "Remove sample shops",
+    "removeSampleTitle": "Remove sample shops?",
+    "removeSampleBody": "Willow & Wick and Second Bloom Vintage (sample) and everything in them are removed. Your own shops stay.",
+    "removeSampleConfirm": "Remove",
+    "sampleRemoved": "Sample shops removed.",
+    "guide": "Guide",
+    "legal": "Legal & privacy",
+    "about": "About",
+    "deleteAll": "Delete all data",
+    "notificationsOff": "Notifications are off for Tallyshop, so reminders can't show.",
+    "allowNotifications": "Allow notifications",
+    "openPhoneSettings": "Open phone settings",
+    "appearance": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "rows": {
+      "shops_one": "{{count}} shop",
+      "shops_other": "{{count}} shops",
+      "archived_one": "{{count}} archived",
+      "archived_other": "{{count}} archived",
+      "overheadsIn": "{{amount}} in {{month}}",
+      "overheadsNone": "None in {{month}}",
+      "laborOn": "On · {{rate}}/h",
+      "off": "Off",
+      "weeklyAdsOn": "{{day}} · {{time}}",
+      "lockOn": "On · {{after}}",
+      "backupLast": "Last backup {{date}}"
+    },
+    "sampleLoaded": "Sample shops loaded.",
+    "weeklyAdsHint": "Change the day and time",
+    "changeTime": "Opens the time picker"
+  },
+  "s23": {
+    "title": "Backup & restore",
+    "noBackup": "No backup yet",
+    "lastBackup": "Last backup: {{date}}",
+    "lastBackupSize": "Last backup: {{date}} · {{size}}",
+    "encrypted": "encrypted",
+    "backUpNow": "Back up now",
+    "automatic": "Automatic backup",
+    "autoOff": "Off",
+    "autoWeekly": "Weekly",
+    "autoWeeklyTo": "Weekly to {{folder}}",
+    "folderTitle": "Folder",
+    "chooseFolder": "Choose folder",
+    "changeFolder": "Change folder",
+    "internalStorage": "Internal storage",
+    "driveFolder": "Google Drive folder",
+    "chosenFolder": "Chosen folder",
+    "autoFailed": "Automatic backup couldn't reach the folder. Choose it again.",
+    "restoreButton": "Restore from backup",
+    "restoreHelp": "Nothing on this phone changes until you confirm.",
+    "password": "Backup password",
+    "passwordAgain": "Type it again",
+    "passwordHint": "At least {{min}} characters. If you forget it, the backup can't be opened.",
+    "enterPassword": "Enter the backup password",
+    "setPasswordTitle": "Set a backup password",
+    "setPassword": "Save and back up",
+    "openBackup": "Open backup",
+    "done": "Backup saved.",
+    "restored": "Data restored.",
+    "sharedTitle": "Did you save the backup?",
+    "sharedBody": "Your phone doesn't tell Tallyshop whether the file was saved. Tap Saved only if it's in Drive, Files or an email.",
+    "sharedNo": "Not saved",
+    "sharedYes": "Saved",
+    "reminder_one": "Time to back up — last backup {{count}} day ago.",
+    "reminder_other": "Time to back up — last backup {{count}} days ago.",
+    "reminderNever": "Time to back up — you haven't made a backup yet.",
+    "later": "Later",
+    "restore": {
+      "title": "Replace all data?",
+      "body": "This replaces all data on this phone.",
+      "from": "Backup from {{date}} · {{shops}} · {{orders}}",
+      "shops_one": "{{count}} shop",
+      "shops_other": "{{count}} shops",
+      "orders_one": "{{count}} order",
+      "orders_other": "{{count}} orders",
+      "replace": "Replace"
+    },
+    "steps": {
+      "deriving": "Preparing encryption…",
+      "packing": "Packing your data and photos…",
+      "encrypting": "Encrypting…",
+      "reading": "Reading the backup…",
+      "checking": "Checking the backup…",
+      "restoring": "Restoring…",
+      "writing": "Saving…"
+    },
+    "errors": {
+      "passwordShort": "Use at least {{min}} characters.",
+      "passwordMismatch": "The passwords don't match.",
+      "wrongPassword": "Wrong password or not a Tallyshop backup.",
+      "notBackup": "Wrong password or not a Tallyshop backup.",
+      "corrupt": "This backup file is damaged and can't be restored.",
+      "newer": "This backup was made by a newer version of Tallyshop. Update the app, then try again.",
+      "noSpace": "Not enough space on this phone.",
+      "folderGone": "The backup folder can't be opened. Choose it again.",
+      "failed": "Something went wrong. Your data was not changed.",
+      "noShare": "This phone can't share files. Choose a folder for automatic backup instead."
+    },
+    "folderChanged": "Backup folder changed."
+  },
+  "s24": {
+    "title": "App lock",
+    "switch": "Require Face ID / fingerprint to open",
+    "switchPin": "Require app PIN to open",
+    "lockAfterTitle": "Lock after",
+    "lockAfter": {
+      "immediately": "Immediately",
+      "1min": "1 min",
+      "5min": "5 min"
+    },
+    "note": "No biometrics on this device? Tallyshop uses a 4–6 digit app PIN. App content is hidden in the app switcher while lock is on.",
+    "setPinTitle": "Set an app PIN",
+    "pin": "App PIN (4–6 digits)",
+    "pinAgain": "Type it again",
+    "enterPin": "Enter your app PIN to turn the lock off",
+    "pinErrors": {
+      "format": "Use 4 to 6 digits.",
+      "mismatch": "The PINs don't match.",
+      "wrong": "Wrong PIN."
+    },
+    "turnOff": "Turn off"
+  },
+  "lock": {
+    "title": "Tallyshop is locked",
+    "unlock": "Unlock",
+    "prompt": "Unlock Tallyshop",
+    "hint": {
+      "face": "Use Face ID to see your numbers.",
+      "fingerprint": "Use your fingerprint to see your numbers.",
+      "iris": "Use iris unlock to see your numbers.",
+      "faceOrFingerprint": "Use your face or fingerprint to see your numbers.",
+      "biometric": "Unlock to see your numbers.",
+      "pin": "Enter your app PIN to see your numbers."
+    },
+    "pinWrong": "Wrong PIN.",
+    "pinBlocked": "Too many tries. Try again in {{seconds}} s."
+  },
+  "s26": {
+    "title": "Legal & privacy",
+    "calculator": "Tallyshop is a calculator. It doesn't give financial, tax or advertising advice.",
+    "data": "Your data stays on this phone and in backups you create. We have no servers and collect nothing.",
+    "trademark": "Not affiliated with Etsy, Inc. Etsy is a trademark of Etsy, Inc."
+  },
+  "s27": {
+    "title": "Delete all data",
+    "heading": "Delete everything?",
+    "body": "All shops, listings, orders, photos and settings are removed from this phone. Backups you made are not touched.",
+    "typeLabel": "Type DELETE to confirm",
+    "button": "Delete all data"
+  },
+  "about": {
+    "version": "Version {{version}}",
+    "versionBuild": "Version {{version}} ({{build}})"
+  },
+  "notifications": {
+    "channel": "Reminders",
+    "weeklyAdsTitle": "Etsy Ads spend",
+    "weeklyAdsBody": "Add this week's Etsy Ads spend to keep your profit accurate.",
+    "backupTitle": "Back up Tallyshop",
+    "backupBody_one": "Time to back up — last backup {{count}} day ago.",
+    "backupBody_other": "Time to back up — last backup {{count}} days ago.",
+    "backupNeverBody": "Time to back up — you haven't made a backup yet."
+  },
+  "weekdays": {
+    "0": "Sunday",
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday"
+  },
+  "prePrompt": {
+    "title": "Get a weekly reminder to add your Etsy Ads spend?",
+    "body": "A notification every {{when}}. You can change the day or turn it off in Settings.",
+    "allow": "Allow",
+    "notNow": "Not now"
+  }
+}

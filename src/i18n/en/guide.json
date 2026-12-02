@@ -1,0 +1,149 @@
+{
+  "s25": {
+    "title": "Guide",
+    "search": "Search articles",
+    "noResults": "No article matches \"{{query}}\".",
+    "minutes_one": "{{count}} min read",
+    "minutes_other": "{{count}} min read",
+    "clear": "Clear search"
+  },
+  "s25a": {
+    "title": "Guide article",
+    "sources": "Sources",
+    "notFound": "This article doesn't exist.",
+    "opensBrowser": "Opens in your browser",
+    "footer": "Just math — not financial or tax advice."
+  },
+  "link": {
+    "hint": "Opens the Guide article"
+  },
+  "articles": {
+    "how-profit": {
+      "title": "How Tallyshop calculates profit",
+      "summary": "From what the buyer paid to what you keep, per listing.",
+      "body": [
+        "Tallyshop works out each order the way Etsy charges it, then splits the result across the listings in that order. Everything is calculated on this phone; nothing is read from your Etsy account.",
+        "Revenue is the item prices after discounts, plus the shipping the buyer paid (after any shipping discount), plus gift wrap. Sales tax is not revenue: Etsy collects it and passes it on.",
+        "Etsy fees come from your shop's fee schedule on the order date. The US standard schedule (Etsy policy updated Oct 5, 2026) has a 6.5% transaction fee on revenue, payment processing of 3% + $0.25 on the order total including sales tax, $0.20 to renew the listing for each item sold, and the Offsite Ads fee on orders that came from an Offsite Ad. The schedule can be edited if Etsy charges your shop differently.",
+        "Label is the shipping label you paid for. When none is entered, Tallyshop uses the listing's default label and marks it \"est.\". Unit cost is what one item costs you, taken from the listing's cost history on the order date.",
+        "Refunds take off what you gave back, less the fees Etsy returned (see \"Refunds and Etsy fee credits\").",
+        "Profit before ads = Revenue − Etsy fees − Label − Unit cost − Refunds. Net profit = Profit before ads − the listing's Etsy Ads spend in the period. Margin = Net profit ÷ Revenue.",
+        "A shop's total also takes off the overheads you enter by month, such as subscriptions or supplies bought in bulk. Overheads are not split across listings.",
+        "Numbers marked \"est.\" are estimates: default labels, estimated processing fees, and shop-wide ad spend split by sales."
+      ],
+      "sources": [
+        { "label": "Etsy Fees & Payments Policy", "url": "https://www.etsy.com/legal/fees/" },
+        { "label": "Etsy Help: What are the fees and taxes for selling on Etsy?", "url": "https://help.etsy.com/hc/en-us/articles/115014483627" }
+      ]
+    },
+    "roas-break-even": {
+      "title": "ROAS and break-even ROAS",
+      "summary": "Why ads can bring sales and still lose money.",
+      "body": [
+        "ROAS (return on ad spend) is ad revenue divided by ad spend. Etsy Ads shows both. If a listing's ads cost $50.00 and Etsy counts $95.00 of sales from them, ROAS is 1.90×.",
+        "ROAS alone doesn't tell whether the ads made money, because revenue is not profit: Etsy fees, the label and your unit cost come out of every sale first.",
+        "Break-even ROAS is the ROAS at which ad spend uses up exactly the listing's profit before ads: Break-even ROAS = Revenue ÷ Profit before ads. A listing with $234.60 revenue and $66.18 profit before ads has a break-even ROAS of 3.54×. With a ROAS of 1.90× it is below break-even, and its net profit is negative.",
+        "Status chips: \"Profitable\" — net profit of zero or more, and ROAS at or above break-even. \"No ads\" — profitable with no ad spend in the period. \"Below break-even\" — ROAS lower than break-even. \"Losing money\" — net profit below zero. \"No sales\" — no revenue in the period. When profit before ads is zero or less, no ROAS can cover it and break-even shows \"n/a\".",
+        "Etsy decides which sales count as ad revenue. Tallyshop uses the numbers you copy from Etsy Ads as they are.",
+        "Ad spend entered for the whole shop is split across listings by their revenue in those dates, so those listings' ROAS is marked \"est.\"."
+      ],
+      "sources": [
+        { "label": "Etsy Help: How to review the performance of your Etsy Ads", "url": "https://help.etsy.com/hc/articles/360034223613" },
+        { "label": "Etsy Fees & Payments Policy", "url": "https://www.etsy.com/legal/fees/" }
+      ]
+    },
+    "etsy-csv": {
+      "title": "Downloading your Etsy CSV files",
+      "summary": "Order Items, Orders and Deposits — where they are and what each one adds.",
+      "body": [
+        "Etsy lets you download your shop's orders as CSV files. Tallyshop reads three of them: Order Items, Orders and Etsy Payments Deposits.",
+        "In Shop Manager, go to Settings → Options → Download Data. Under Orders, choose the CSV type, the month and the year (leave the month empty for the whole year), then download the file.",
+        "Import Order Items first: it creates the orders and their items. Orders then adds the card processing fee Etsy actually charged and any partial refunds; an order that isn't in Tallyshop yet is skipped and counted. Deposits adds the money Etsy sent to your bank.",
+        "Save the files where your phone can reach them (Files, Google Drive or iCloud Drive), then choose Import CSV in Tallyshop and pick the file. A preview shows what will be added before anything changes.",
+        "Importing the same file again doesn't add orders twice. Orders with new data are updated; orders you edited by hand keep your edits.",
+        "Tallyshop never stores buyer names, addresses or emails, even though the files contain them. Rows in a currency other than US dollars are not imported."
+      ],
+      "sources": [
+        { "label": "Etsy Help: How to download your shop's data (CSV)", "url": "https://help.etsy.com/hc/articles/360000343328" }
+      ]
+    },
+    "ads-spend": {
+      "title": "Entering Etsy Ads spend",
+      "summary": "Per listing or for the whole shop, for any range of dates.",
+      "body": [
+        "Tallyshop has no connection to Etsy, so ad spend is copied from Etsy Ads by hand. Etsy Ads shows spend, ad revenue and ad orders for a range of dates, for each listing and for the whole shop.",
+        "Per listing: choose the listing and the same dates you chose in Etsy Ads, then type spend, ad revenue and ad orders. This gives each listing its own ROAS.",
+        "Whole shop: type the shop's total for the dates. Tallyshop splits the spend across the shop's listings by their revenue in those dates, to the cent, and marks the split \"est.\". If no listing sold in that range, the spend counts only against the shop's profit, as \"Shop-level ads (no sales in range)\".",
+        "An entry can cover any dates. When the period you are looking at covers only part of an entry, Tallyshop counts the share of days that overlap: 7 days of a 14-day entry count as half.",
+        "Etsy takes ad spend from your Etsy balance, so entries also lower \"Held by Etsy\" on Payouts, on the entry's end date.",
+        "A weekly reminder can prompt you to add the week's spend (Settings → Reminders; Sunday 7:00 PM unless you change it)."
+      ],
+      "sources": [
+        { "label": "Etsy Help: How to review the performance of your Etsy Ads", "url": "https://help.etsy.com/hc/articles/360034223613" },
+        { "label": "Etsy Fees & Payments Policy", "url": "https://www.etsy.com/legal/fees/" }
+      ]
+    },
+    "offsite-ads": {
+      "title": "Offsite Ads fees",
+      "summary": "15% or 12% of an order, at most $100, only on orders from an Offsite Ad.",
+      "body": [
+        "Etsy advertises listings on other websites. When a buyer clicks one of those ads and then buys from your shop, Etsy charges an Offsite Ads fee on that order.",
+        "The rate is 15% for shops with less than $10,000 in sales over the past 365 days, and 12% once a shop has reached $10,000; from then on it stays 12% for the life of the shop. Shops under $10,000 can opt out. The fee is never more than $100 per order.",
+        "Tallyshop charges the fee on revenue (items, shipping and gift wrap — not sales tax), only on orders flagged \"Offsite Ads\". Etsy marks these orders in Shop Manager; the same flag goes on the order in Tallyshop.",
+        "Each shop has its own rate: 15%, 12% or Opted out. A change applies from that day on, as a new fee schedule version, so earlier orders keep the rate they were charged.",
+        "When an order is refunded, Etsy returns the Offsite Ads fee in proportion to the refund. Tallyshop does the same, unless that credit is turned off in the fee schedule."
+      ],
+      "sources": [
+        { "label": "Etsy Help: How Etsy's Offsite Ads work", "url": "https://help.etsy.com/hc/articles/360000338367" },
+        { "label": "Etsy Fees & Payments Policy", "url": "https://www.etsy.com/legal/fees/" }
+      ]
+    },
+    "held-money": {
+      "title": "Why Etsy holds your money",
+      "summary": "What \"Held by Etsy\" counts, and what Tallyshop can't see.",
+      "body": [
+        "Etsy keeps your sales in your Etsy balance, takes its fees, shipping labels, Etsy Ads and other charges from it, and sends the rest to your bank as deposits. Money from a sale that hasn't reached your bank yet is \"held by Etsy\".",
+        "Held by Etsy = estimated payouts of your orders since \"Track payouts from\" + your opening balance − Etsy Ads − overheads charged by Etsy − refunds − deposits to your bank.",
+        "An order's estimated payout = Revenue − Etsy fees − the label if you bought it on Etsy. Sales tax isn't part of it: Etsy collects it and passes it on.",
+        "Orders are counted as paid out oldest first: each is Paid out, Partly paid out, or Held.",
+        "Etsy may also keep part of your sales in a payment account reserve — for example until an order has tracking, or for a set number of days. Tallyshop can't see a reserve; Shop Manager → Finances → Payment account shows it.",
+        "If Held by Etsy is below zero, Etsy has probably taken charges Tallyshop doesn't know about (ads, labels, fees). If your balance can't cover fees, Etsy charges your card."
+      ],
+      "sources": [
+        { "label": "Etsy Help: What is a payment account reserve?", "url": "https://help.etsy.com/hc/articles/360058722214" },
+        { "label": "Etsy Fees & Payments Policy", "url": "https://www.etsy.com/legal/fees/" }
+      ]
+    },
+    "refunds-credits": {
+      "title": "Refunds and Etsy fee credits",
+      "summary": "Which fees come back when you refund, and how much.",
+      "body": [
+        "When you refund an order through Etsy, Etsy gives back part of the fees it charged. Tallyshop uses the same rules, so the order's profit shows how the sale really ended.",
+        "Etsy returns the transaction fee and the payment processing fee; on a partial refund they come back in proportion to the refund (refund ÷ revenue). The Offsite Ads fee comes back in proportion too. The listing renewal fee is never returned.",
+        "Example: on an order with $40.00 revenue, a $10.00 refund is a quarter of it, so a quarter of each of those fees comes back.",
+        "Refund net = refund − fees returned − the unit cost when the item goes back into stock (Restockable, full refunds only) + the return label.",
+        "In profit, a refund counts on the order's date, so the listing shows the final result of that sale. In Payouts it counts on the refund date, when Etsy took the money from your balance.",
+        "Sellers sometimes see different credits on their statement. Each credit can be turned off in the fee schedule (Settings → Fee schedule)."
+      ],
+      "sources": [
+        { "label": "Etsy Help: How to issue a full or partial refund for an order", "url": "https://help.etsy.com/hc/en-us/articles/360002089188" },
+        { "label": "Etsy Fees & Payments Policy", "url": "https://www.etsy.com/legal/fees/" }
+      ]
+    },
+    "counting-time": {
+      "title": "Counting your time",
+      "summary": "Profit after labor: your own hourly rate, set per shop.",
+      "body": [
+        "Net profit in Tallyshop doesn't include your time. Labor is off until you turn it on for a shop.",
+        "With Labor on, the shop has an hourly rate (for example $18.00/h), and each listing has the minutes it takes to make and pack one item.",
+        "Labor for a sale = minutes × quantity × hourly rate ÷ 60, rounded to the cent. Two 20-minute candles at $18.00/h are $12.00 of time.",
+        "Listing detail then also shows Profit after labor = Net profit − labor. Net profit, ROAS, break-even and the status chips stay the same.",
+        "The rate is your own number. Etsy doesn't charge it, so it never appears in Payouts or in Etsy's fees."
+      ],
+      "sources": [
+        { "label": "Etsy Help: What are the fees and taxes for selling on Etsy?", "url": "https://help.etsy.com/hc/en-us/articles/115014483627" },
+        { "label": "Etsy Fees & Payments Policy", "url": "https://www.etsy.com/legal/fees/" }
+      ]
+    }
+  }
+}

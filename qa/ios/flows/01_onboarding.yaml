@@ -1,0 +1,36 @@
+appId: com.mandaglobalvn.tallyshop
+name: 01_onboarding
+---
+# Fresh install: SQLite created + migrated, S-01 three pages, "Explore with sample shops" → S-04 Willow & Wick.
+# Gap review: page 3 shows "EtsySoldOrderItems2026-11.csv / 22 rows" (decorative, checked on the screenshot only).
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "See what each listing really earns.*"
+    timeout: 90000
+- takeScreenshot: ${LANE}_01a_page1
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Is your ad spend paying off.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_01b_page2
+- tapOn: "Next"
+- extendedWaitUntil:
+    visible: "Your numbers stay on this phone.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_01c_page3
+- scrollUntilVisible:
+    element:
+      text: "Explore with sample shops"
+    timeout: 10000
+- assertVisible: "Set up my shop"
+- tapOn: "Explore with sample shops"
+- extendedWaitUntil:
+    visible: "Get a weekly reminder.*"
+    timeout: 30000
+- takeScreenshot: ${LANE}_01d_preprompt
+- tapOn: "Not now"
+- extendedWaitUntil:
+    visible: "Shop: Willow & Wick.*"
+    timeout: 20000
+- takeScreenshot: ${LANE}_01e_overview

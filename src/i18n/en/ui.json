@@ -1,0 +1,107 @@
+{
+  "gallery": {
+    "title": "UI kit gallery",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "appearance": "App appearance",
+    "showSheet": "Open sheet",
+    "showDialog": "Open dialog",
+    "showSnackbar": "Show snackbar",
+    "buttons": "Button",
+    "states": "States: default · pressed · focused · disabled · loading",
+    "chips": "StatusChip",
+    "money": "Money",
+    "listingCard": "ListingCard",
+    "waterfall": "Waterfall",
+    "roasBar": "RoasBar",
+    "header": "AppHeader and NavBar",
+    "tabBar": "TabBar and FAB",
+    "statTile": "StatTile",
+    "fields": "Field",
+    "overlays": "Sheet, Dialog and Snackbar",
+    "feedback": "Empty, reminder, error and loading",
+    "rows": "ListRow and key-value",
+    "lock": "LockScreen",
+    "appIcon": "AppIcon",
+    "dates": "DateField, MonthField and DateRangeField",
+    "icons": "Icons"
+  },
+  "chip": {
+    "profitable": "Profitable",
+    "belowBreakEven": "Below break-even",
+    "losingMoney": "Losing money",
+    "noSales": "No sales",
+    "noAds": "No ads",
+    "losesBeforeAds": "Loses money before ads",
+    "offsite": "Offsite",
+    "refunded": "Refunded {{amount}}",
+    "estLabel": "est. label",
+    "paidOut": "Paid out",
+    "partlyPaidOut": "Partly paid out",
+    "held": "Held",
+    "est": "est."
+  },
+  "money": {
+    "estimatedA11y": "estimated",
+    "up": "Up",
+    "down": "Down"
+  },
+  "roas": {
+    "roas": "ROAS",
+    "breakEven": "Break-even",
+    "na": "n/a"
+  },
+  "listing": {
+    "sales_one": "{{count}} sold · {{revenue}} revenue",
+    "sales_other": "{{count}} sold · {{revenue}} revenue",
+    "net": "Net profit",
+    "margin": "margin"
+  },
+  "waterfall": {
+    "revenue": "Revenue",
+    "net": "Net profit",
+    "explainHint": "Shows how this amount is made"
+  },
+  "header": {
+    "shopA11y": "Shop: {{name}}",
+    "shopHint": "Switch shop",
+    "periodA11y": "Period: {{period}}",
+    "periodHint": "Choose a period",
+    "settings": "Settings"
+  },
+  "fab": {
+    "add": "Add"
+  },
+  "field": {
+    "optional": "(optional)",
+    "moneyTooLarge": "That amount is too large.",
+    "percentTooLarge": "Enter a percent from 0 to 100."
+  },
+  "sheet": {
+    "dragHint": "Swipe down to close"
+  },
+  "feedback": {
+    "dismiss": "Dismiss",
+    "loading": "Loading"
+  },
+  "lock": {
+    "title": "Tallyshop is locked",
+    "face": "Use Face ID to see your numbers.",
+    "fingerprint": "Use your fingerprint to see your numbers.",
+    "pin": "Enter your app PIN to see your numbers.",
+    "unlock": "Unlock"
+  },
+  "date": {
+    "placeholder": "Choose a date",
+    "monthPlaceholder": "Choose a month",
+    "hint": "Opens a calendar",
+    "monthHint": "Opens a month list",
+    "beginning": "From the beginning",
+    "from": "From",
+    "to": "To",
+    "rangeOrder": "End date is before the start date.",
+    "prevYear": "Previous year",
+    "nextYear": "Next year"
+  }
+}

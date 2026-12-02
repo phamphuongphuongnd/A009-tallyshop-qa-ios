@@ -1,0 +1,26 @@
+appId: com.mandaglobalvn.tallyshop
+name: 04_orders
+---
+# S-10 + S-12: #3408 (Offsite, partial refund $10.00): profit before ads $13.12 (§8.3).
+- runFlow: common/launch.yaml
+- tapOn: "Orders"
+- extendedWaitUntil:
+    visible: "Search order # or listing"
+    timeout: 10000
+- takeScreenshot: ${LANE}_04a_orders
+- tapOn: "Search order # or listing"
+- inputText: "3408"
+- extendedWaitUntil:
+    visible: "#3408.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_04b_search
+- assertVisible: ".*Refunded.*10\\.00.*"
+- tapOn: "#3408.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_04c_order_top
+- scrollUntilVisible:
+    element:
+      text: ".*13\\.12.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_04d_order_profit

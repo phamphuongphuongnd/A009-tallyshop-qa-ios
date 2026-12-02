@@ -1,0 +1,30 @@
+appId: com.mandaglobalvn.tallyshop
+name: 10_deep_links
+---
+# tallyshop:// links (docs/ROUTES.md): guide article, weekly ad-spend reminder target, listings filter, backup reminder.
+- runFlow: common/launch.yaml
+- openLink: tallyshop://guide/offsite-ads
+- runFlow: common/open_link_confirm.yaml
+- extendedWaitUntil:
+    visible: ".*Offsite Ads.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_10a_guide_offsite
+- openLink: tallyshop://ads/new
+- runFlow: common/open_link_confirm.yaml
+- extendedWaitUntil:
+    visible: ".*Ad spend.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_10b_ad_spend_new
+- openLink: tallyshop://listings?filter=losing
+- runFlow: common/open_link_confirm.yaml
+- extendedWaitUntil:
+    visible: "Cedar & Smoke.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_10c_listings_losing
+- assertNotVisible: "Lavender Soy Candle 8 oz.*"
+- openLink: tallyshop://settings/backup
+- runFlow: common/open_link_confirm.yaml
+- extendedWaitUntil:
+    visible: "Back up now"
+    timeout: 15000
+- takeScreenshot: ${LANE}_10d_backup

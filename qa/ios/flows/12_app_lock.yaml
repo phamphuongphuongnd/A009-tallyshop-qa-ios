@@ -1,0 +1,80 @@
+appId: com.mandaglobalvn.tallyshop
+name: 12_app_lock
+---
+# S-24. se-* lanes: no biometrics → app PIN (sheet: keyboard must not hide "Save"); relaunch → locked → PIN unlocks.
+# ipad-* lanes: run-ios.sh enrolled Face ID and answers every prompt with a match → relaunch → locked → Face ID unlocks.
+- runFlow: common/settings.yaml
+- scrollUntilVisible:
+    element:
+      text: "App lock.*"
+    timeout: 15000
+- tapOn: "App lock.*"
+- extendedWaitUntil:
+    visible: "Require.*to open"
+    timeout: 10000
+- takeScreenshot: ${LANE}_12a_s24
+- tapOn: "Require.*to open"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_12b_after_toggle
+- runFlow:
+    when:
+      visible: "Set an app PIN"
+    commands:
+      - tapOn: "App PIN.*"
+      - inputText: "2580"
+      - tapOn: "Type it again"
+      - inputText: "2580"
+      - takeScreenshot: ${LANE}_12c_pin_keyboard
+      - assertVisible: "Save"
+      - tapOn: "Save"
+- runFlow:
+    when:
+      visible: ".*Face ID.*\\?"
+    commands:
+      - tapOn: "OK|Allow"
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ${LANE}_12d_lock_on
+- assertVisible: "Lock after"
+# PIN lanes: the lock screen must stay until the PIN is typed.
+- runFlow:
+    when:
+      true: ${LANE.startsWith('se')}
+    commands:
+      - launchApp
+      - extendedWaitUntil:
+          visible: "Tallyshop is locked"
+          timeout: 30000
+      - takeScreenshot: ${LANE}_12e_locked
+      - assertNotVisible: ".*582\\.55.*"
+      - tapOn: "Unlock"
+      - extendedWaitUntil:
+          visible: "App PIN.*"
+          timeout: 10000
+      - tapOn: "App PIN.*"
+      - inputText: "2580"
+      - takeScreenshot: ${LANE}_12f_unlock_pin
+      - tapOn:
+          text: "Unlock"
+          index: 1
+          optional: true
+      - runFlow:
+          when:
+            visible: "App PIN.*"
+          commands:
+            - tapOn: "Unlock"
+# Face ID lanes: locked, then the background matcher (every 6 s) unlocks it.
+- runFlow:
+    when:
+      true: ${LANE.startsWith('ipad')}
+    commands:
+      - launchApp
+      - waitForAnimationToEnd:
+          timeout: 2000
+      - takeScreenshot: ${LANE}_12e_locked_faceid
+      - assertVisible: "Tallyshop is locked|Unlock|.*Face ID.*"
+- extendedWaitUntil:
+    visible: "Shop: Willow & Wick.*"
+    timeout: 45000
+- takeScreenshot: ${LANE}_12g_unlocked

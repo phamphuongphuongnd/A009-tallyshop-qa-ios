@@ -1,0 +1,60 @@
+appId: com.mandaglobalvn.tallyshop
+name: 02_overview
+---
+# S-04 Willow & Wick, Nov 2026 (§8.5): revenue $582.55, shop net −$2.57 after overheads, Cedar & Smoke losing money.
+# All shops: net $98.17. Gap review: S-22 at All shops → Fee schedule "All shops · choose a shop" → "Which shop?".
+- runFlow: common/launch.yaml
+- runFlow: common/last_month.yaml
+- extendedWaitUntil:
+    visible: ".*582\\.55.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_02a_overview_ww
+- scrollUntilVisible:
+    element:
+      text: ".*2\\.57.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_02b_after_overheads
+- scrollUntilVisible:
+    element:
+      text: "Cedar & Smoke.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_02c_losing
+- tapOn: "Shop: .*"
+- extendedWaitUntil:
+    visible: "All shops.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_02d_switcher
+- tapOn: "All shops.*"
+- extendedWaitUntil:
+    visible: "Shop: All shops.*"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      text: ".*98\\.17.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_02e_all_shops
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: ".*All shops · choose a shop.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_02f_settings_all_shops
+- tapOn: "Fee schedule.*"
+- extendedWaitUntil:
+    visible: "Which shop?"
+    timeout: 10000
+- takeScreenshot: ${LANE}_02g_which_shop
+- tapOn: "Second Bloom Vintage.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_02h_fee_schedule_sbv
+- assertVisible: ".*Second Bloom.*"
+# Back to Willow & Wick for the later flows.
+- runFlow: common/launch.yaml
+- tapOn: "Shop: .*"
+- extendedWaitUntil:
+    visible: "Willow & Wick.*"
+    timeout: 10000
+- tapOn: "Willow & Wick.*"
+- extendedWaitUntil:
+    visible: "Shop: Willow & Wick.*"
+    timeout: 10000

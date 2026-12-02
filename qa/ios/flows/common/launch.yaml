@@ -1,0 +1,12 @@
+appId: com.mandaglobalvn.tallyshop
+---
+# Relaunch (Maestro stops the app first) → tabs. The notification pre-prompt (after sample shops) is declined.
+- launchApp
+- runFlow:
+    when:
+      visible: "Get a weekly reminder.*"
+    commands:
+      - tapOn: "Not now"
+- extendedWaitUntil:
+    visible: "Overview"
+    timeout: 30000

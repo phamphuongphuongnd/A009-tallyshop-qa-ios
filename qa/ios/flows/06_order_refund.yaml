@@ -1,0 +1,80 @@
+appId: com.mandaglobalvn.tallyshop
+name: 06_order_refund
+---
+# S-11 add an order by hand (full screen, keyboard must not hide "Save order"), then S-13 partial refund on #3401
+# (page-sheet modal, keyboard must not hide "Save refund").
+- runFlow: common/launch.yaml
+- tapOn: "Orders"
+- extendedWaitUntil:
+    visible: "Search order # or listing"
+    timeout: 10000
+- tapOn: "Add"
+- extendedWaitUntil:
+    visible: "Add order"
+    timeout: 10000
+- tapOn: "Add order"
+- extendedWaitUntil:
+    visible: "Etsy order number"
+    timeout: 10000
+- tapOn: "Etsy order number"
+- inputText: "9901"
+- takeScreenshot: ${LANE}_06a_order_keyboard
+- tapOn: "Listing, .*"
+- extendedWaitUntil:
+    visible: "Lavender Soy Candle 8 oz.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_06b_listing_picker
+- tapOn: "Lavender Soy Candle 8 oz.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_06c_order_filled
+- scrollUntilVisible:
+    element:
+      text: "Save order"
+    timeout: 20000
+- takeScreenshot: ${LANE}_06d_live_summary
+- tapOn: "Save order"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: ${LANE}_06e_saved
+- assertNotVisible: "Save order"
+# The new order is dated today (December): listed under "This month".
+- runFlow: common/launch.yaml
+- tapOn: "Orders"
+- extendedWaitUntil:
+    visible: "Search order # or listing"
+    timeout: 10000
+- runFlow: common/this_month.yaml
+- extendedWaitUntil:
+    visible: "#9901.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_06f_new_order_listed
+- runFlow: common/last_month.yaml
+# S-13 partial refund on #3401.
+- tapOn: "Search order # or listing"
+- inputText: "3401"
+- extendedWaitUntil:
+    visible: "#3401.*"
+    timeout: 10000
+- tapOn: "#3401.*"
+- scrollUntilVisible:
+    element:
+      text: "Refund"
+    timeout: 15000
+- tapOn: "Refund"
+- extendedWaitUntil:
+    visible: "Partial refund"
+    timeout: 10000
+- takeScreenshot: ${LANE}_06g_refund_sheet
+- tapOn: "Partial refund"
+- tapOn: "Amount refunded"
+- inputText: "5"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${LANE}_06h_refund_keyboard
+- assertVisible: "Save refund"
+- tapOn: "Save refund"
+- extendedWaitUntil:
+    visible: ".*Refund.*5\\.00.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_06i_refunded

@@ -1,0 +1,111 @@
+import { getSettings, updateSettings } from '@/db/repos/settings';
+import { createShop, listShops } from '@/db/repos/shops';
+import { makeTestDb, makeTestFiles } from '@/db/testing/testDb';
+import { removeSampleShops } from '@/sample';
+import { readShopSelection } from '@/state/shopAndPeriodStore';
+
+import {
+  appGate,
+  firstShopBackLeaves,
+  gateRedirect,
+  backToOnboarding,
+  chooseSampleShops,
+  chooseSetUpShop,
+  currentAppGate,
+  isLastPage,
+  onboardingPageText,
+  onboardingReducer,
+  type OnboardingPage,
+} from '../onboarding';
+
+describe('S-01 pages', () => {
+  it('Next / Back stay within 3 pages; Skip on pages 1–2 jumps to page 3', () => {
+    const run = (actions: Parameters<typeof onboardingReducer>[1][], from: OnboardingPage = 0) => actions.reduce(onboardingReducer, from);
+    expect(run([{ type: 'next' }, { type: 'next' }, { type: 'next' }])).toBe(2);
+    expect(run([{ type: 'back' }])).toBe(0);
+    expect(run([{ type: 'skip' }])).toBe(2);
+    expect(run([{ type: 'go', page: 1 }])).toBe(1);
+    expect(run([{ type: 'go', page: 9 }])).toBe(2);
+    expect(run([{ type: 'go', page: NaN }], 1)).toBe(1);
+    expect(isLastPage(2)).toBe(true);
+    expect(isLastPage(1)).toBe(false);
+  });
+
+  it('texts as product.md S-01', () => {
+    expect(onboardingPageText(0)).toEqual({
+      title: 'See what each listing really earns.',
+      subtitle: 'After Etsy fees, shipping labels, your costs and Etsy Ads.',
+    });
+    expect(onboardingPageText(1).title).toBe('Is your ad spend paying off?');
+    expect(onboardingPageText(2).subtitle).toBe('No Etsy login, no account, no ads. Import the CSV files Etsy lets you download, or type orders in.');
+  });
+});
+
+describe('S-01 finish + root gate', () => {
+  it('fresh install → onboarding', () => {
+    const db = makeTestDb();
+    expect(currentAppGate(db)).toBe('onboarding');
+    expect(appGate({ onboarded: false }, 0)).toBe('onboarding');
+    expect(appGate({ onboarded: true }, 0)).toBe('first_shop');
+    expect(appGate({ onboarded: false }, 1)).toBe('app');
+  });
+
+  it('"Set up my shop": seen → the full-screen shop editor until a shop is saved, then the app', () => {
+    const db = makeTestDb();
+    expect(chooseSetUpShop(db)).toBe('/shops/new?first=1');
+    expect(getSettings(db).onboarded).toBe(true);
+    expect(currentAppGate(db)).toBe('first_shop');
+    createShop(db, { name: 'Willow & Wick', trackFrom: '2026-11-01' });
+    expect(currentAppGate(db)).toBe('app');
+  });
+
+  it('S-02 first-shop Back → onboarding again', () => {
+    const db = makeTestDb();
+    chooseSetUpShop(db);
+    expect(backToOnboarding(db)).toBe('/onboarding');
+    expect(currentAppGate(db)).toBe('onboarding');
+  });
+
+  it('"Explore with sample shops": §8 loaded once, Willow & Wick on screen, lands on S-04; removing them → first shop', () => {
+    const db = makeTestDb();
+    const r = chooseSampleShops(db);
+    expect(r.next).toBe('/');
+    expect(listShops(db).map((s) => s.name)).toEqual(['Willow & Wick', 'Second Bloom Vintage']);
+    expect(getSettings(db)).toMatchObject({ onboarded: true, currentShop: r.shopIds[0] });
+    expect(readShopSelection(db)).toBe(listShops(db).find((s) => s.name === 'Willow & Wick')!.id); // 2C's switcher
+    expect(currentAppGate(db)).toBe('app');
+    expect(chooseSampleShops(db).shopIds).toEqual(r.shopIds); // tapping twice adds nothing
+    expect(listShops(db)).toHaveLength(2);
+
+    removeSampleShops(db, makeTestFiles());
+    expect(currentAppGate(db)).toBe('first_shop');
+    updateSettings(db, { onboarded: false });
+    expect(currentAppGate(db)).toBe('onboarding');
+  });
+});
+
+describe('root redirect', () => {
+  it('S-01 → first shop → app; the Guide stays open from S-02', () => {
+    expect(gateRedirect('onboarding', '/')).toBe('/onboarding');
+    expect(gateRedirect('onboarding', '/onboarding')).toBeNull();
+    expect(gateRedirect('onboarding', '/ads/new')).toBe('/onboarding'); // a reminder tap before onboarding
+    expect(gateRedirect('first_shop', '/onboarding')).toBe('/shops/new?first=1');
+    expect(gateRedirect('first_shop', '/shops/new')).toBeNull();
+    expect(gateRedirect('first_shop', '/guide/offsite-ads')).toBeNull();
+    expect(gateRedirect('app', '/onboarding')).toBe('/');
+    expect(gateRedirect('app', '/settings/backup')).toBeNull();
+    expect(gateRedirect('app', '/')).toBeNull();
+  });
+
+  it('first-shop S-02 Back: "Keep editing" after Back cleared the flag stays on S-02 (no redirect loop)', () => {
+    expect(gateRedirect('onboarding', '/shops/new')).toBeNull();
+  });
+
+  it('Android Back on the first-shop S-02 leaves to S-01 like its ‹; elsewhere the navigator handles Back', () => {
+    expect(firstShopBackLeaves('first_shop', '/shops/new')).toBe(true);
+    expect(firstShopBackLeaves('onboarding', '/shops/new')).toBe(true);
+    expect(firstShopBackLeaves('first_shop', '/guide/offsite-ads')).toBe(false); // Guide opened from S-02 → back to S-02
+    expect(firstShopBackLeaves('app', '/shops/new')).toBe(false); // "Add shop" later: a normal pushed screen
+    expect(firstShopBackLeaves('onboarding', '/onboarding')).toBe(false);
+  });
+});

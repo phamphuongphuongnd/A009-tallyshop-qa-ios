@@ -1,0 +1,11 @@
+appId: com.mandaglobalvn.tallyshop
+---
+# S-05: one period for Overview / Listings / Orders / Ads; the sample is November 2026 (= "Last month" in December).
+- tapOn: "Period: .*"
+- extendedWaitUntil:
+    visible: "Last month.*"
+    timeout: 10000
+- tapOn: "Last month.*"
+- extendedWaitUntil:
+    visible: "Period: Last month.*"
+    timeout: 10000

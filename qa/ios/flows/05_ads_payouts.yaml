@@ -1,0 +1,37 @@
+appId: com.mandaglobalvn.tallyshop
+name: 05_ads_payouts
+---
+# S-15 (§8.4): Nov ad spend $142.00, ROAS 2.01×. S-17 (§8.5, all time up to today): Held by Etsy $31.13 at the end of
+# November, $21.13 once December's Etsy Plus $10.00 counts; #3416 Held. Gap review: "Why Etsy holds your money".
+- runFlow: common/launch.yaml
+- tapOn: "Ads"
+- extendedWaitUntil:
+    visible: ".*142\\.00.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_05a_ads
+- scrollUntilVisible:
+    element:
+      text: ".*2\\.01×.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_05b_ads_roas
+- tapOn: "Payouts"
+- extendedWaitUntil:
+    visible: "Held by Etsy.*"
+    timeout: 15000
+- takeScreenshot: ${LANE}_05c_payouts
+- assertVisible: ".*[23]1\\.13.*"
+- scrollUntilVisible:
+    element:
+      text: "#3416.*"
+    timeout: 20000
+- takeScreenshot: ${LANE}_05d_not_paid_out
+- scrollUntilVisible:
+    element:
+      text: ".*Why Etsy holds your money.*"
+    timeout: 20000
+    direction: UP
+- tapOn: ".*Why Etsy holds your money.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_05e_guide_held
+- assertNotVisible: "Payouts"

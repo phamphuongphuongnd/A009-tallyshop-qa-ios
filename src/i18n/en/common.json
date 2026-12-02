@@ -1,0 +1,39 @@
+{
+  "appName": "Tallyshop",
+  "tabs": {
+    "overview": "Overview",
+    "listings": "Listings",
+    "orders": "Orders",
+    "ads": "Ads",
+    "payouts": "Payouts"
+  },
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "done": "Done",
+    "next": "Next",
+    "back": "Back",
+    "edit": "Edit",
+    "delete": "Delete",
+    "archive": "Archive",
+    "share": "Share",
+    "close": "Close",
+    "undo": "Undo",
+    "discard": "Discard",
+    "keepEditing": "Keep editing",
+    "tryAgain": "Try again"
+  },
+  "discardChanges": "Discard changes?",
+  "allShops": "All shops",
+  "justMath": "Just math — not financial or tax advice.",
+  "notAffiliated": "Not affiliated with Etsy, Inc.",
+  "estimated": "est.",
+  "readError": "Something went wrong reading your data.",
+  "notFound": {
+    "title": "This page doesn't exist.",
+    "goHome": "Go to Overview"
+  },
+  "placeholder": {
+    "note": "Placeholder — this screen is built in Phase 2."
+  }
+}

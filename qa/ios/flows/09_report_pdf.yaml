@@ -1,0 +1,37 @@
+appId: com.mandaglobalvn.tallyshop
+name: 09_report_pdf
+---
+# S-21: Willow & Wick, Year 2026, PDF → file name tallyshop-willow-wick-2026.pdf → Export → iOS share sheet.
+- runFlow: common/settings.yaml
+- scrollUntilVisible:
+    element:
+      text: "Reports.*"
+    timeout: 15000
+- tapOn: "Reports.*"
+- extendedWaitUntil:
+    visible: "Export"
+    timeout: 10000
+- takeScreenshot: ${LANE}_09a_reports
+- tapOn: "Year"
+- tapOn: "PDF"
+- extendedWaitUntil:
+    visible: ".*tallyshop-willow-wick-2026\\.pdf.*"
+    timeout: 10000
+- takeScreenshot: ${LANE}_09b_year_pdf
+- scrollUntilVisible:
+    element:
+      text: "Export"
+    timeout: 10000
+- tapOn: "Export"
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ${LANE}_09c_share_sheet
+- assertVisible: ".*tallyshop-willow-wick-2026.*|.*PDF Document.*|Save to Files|Copy"
+- tapOn:
+    text: "Close"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_09d_after_share
+- assertVisible: "Export"
+- assertNotVisible: ".*Couldn.t create the file.*"
