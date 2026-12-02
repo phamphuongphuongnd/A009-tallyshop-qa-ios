@@ -3,10 +3,15 @@ name: 04_orders
 ---
 # S-10 + S-12: #3408 (Offsite, partial refund $10.00): profit before ads $13.12 (§8.3).
 - runFlow: common/launch.yaml
-- tapOn: "Orders"
+- tapOn: "Orders, tab.*"
 - extendedWaitUntil:
     visible: "Search order # or listing"
     timeout: 10000
+- runFlow:
+    when:
+      notVisible: "Period: (Last month|Nov 2026).*"
+    commands:
+      - runFlow: common/last_month.yaml
 - takeScreenshot: ${LANE}_04a_orders
 - tapOn: "Search order # or listing"
 - inputText: "3408"

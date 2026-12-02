@@ -21,7 +21,7 @@ name: 07_deposit_sheet
     notVisible: "Amount"
     timeout: 10000
 - takeScreenshot: ${LANE}_07c_saved
-- tapOn: "Payouts"
+- tapOn: "Payouts, tab.*"
 - scrollUntilVisible:
     element:
       text: ".*12\\.34.*"

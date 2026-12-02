@@ -4,7 +4,14 @@ name: 05_ads_payouts
 # S-15 (§8.4): Nov ad spend $142.00, ROAS 2.01×. S-17 (§8.5, all time up to today): Held by Etsy $31.13 at the end of
 # November, $21.13 once December's Etsy Plus $10.00 counts; #3416 Held. Gap review: "Why Etsy holds your money".
 - runFlow: common/launch.yaml
-- tapOn: "Ads"
+- tapOn: "Ads, tab.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      notVisible: "Period: (Last month|Nov 2026).*"
+    commands:
+      - runFlow: common/last_month.yaml
 - extendedWaitUntil:
     visible: ".*142\\.00.*"
     timeout: 15000
@@ -14,7 +21,7 @@ name: 05_ads_payouts
       text: ".*2\\.01×.*"
     timeout: 15000
 - takeScreenshot: ${LANE}_05b_ads_roas
-- tapOn: "Payouts"
+- tapOn: "Payouts, tab.*"
 - extendedWaitUntil:
     visible: "Held by Etsy.*"
     timeout: 15000
@@ -34,4 +41,4 @@ name: 05_ads_payouts
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_05e_guide_held
-- assertNotVisible: "Payouts"
+- assertNotVisible: "Payouts, tab.*"

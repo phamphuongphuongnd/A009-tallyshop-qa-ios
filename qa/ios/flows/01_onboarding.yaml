@@ -6,18 +6,24 @@ name: 01_onboarding
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "See what each listing really earns.*"
+    visible: "Next"
     timeout: 90000
+- scrollUntilVisible:
+    element:
+      text: "See what each listing really earns.*"
+    timeout: 20000
 - takeScreenshot: ${LANE}_01a_page1
 - tapOn: "Next"
-- extendedWaitUntil:
-    visible: "Is your ad spend paying off.*"
-    timeout: 10000
+- scrollUntilVisible:
+    element:
+      text: "Is your ad spend paying off.*"
+    timeout: 20000
 - takeScreenshot: ${LANE}_01b_page2
 - tapOn: "Next"
-- extendedWaitUntil:
-    visible: "Your numbers stay on this phone.*"
-    timeout: 10000
+- scrollUntilVisible:
+    element:
+      text: "Your numbers stay on this phone.*"
+    timeout: 20000
 - takeScreenshot: ${LANE}_01c_page3
 - scrollUntilVisible:
     element:

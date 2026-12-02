@@ -4,7 +4,7 @@ name: 06_order_refund
 # S-11 add an order by hand (full screen, keyboard must not hide "Save order"), then S-13 partial refund on #3401
 # (page-sheet modal, keyboard must not hide "Save refund").
 - runFlow: common/launch.yaml
-- tapOn: "Orders"
+- tapOn: "Orders, tab.*"
 - extendedWaitUntil:
     visible: "Search order # or listing"
     timeout: 10000
@@ -40,7 +40,7 @@ name: 06_order_refund
 - assertNotVisible: "Save order"
 # The new order is dated today (December): listed under "This month".
 - runFlow: common/launch.yaml
-- tapOn: "Orders"
+- tapOn: "Orders, tab.*"
 - extendedWaitUntil:
     visible: "Search order # or listing"
     timeout: 10000

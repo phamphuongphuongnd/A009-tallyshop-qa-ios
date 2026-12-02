@@ -6,5 +6,5 @@ appId: com.mandaglobalvn.tallyshop
     timeout: 10000
 - tapOn: "This month.*"
 - extendedWaitUntil:
-    visible: "Period: This month.*"
+    visible: "Period: (This month|Dec 2026).*"
     timeout: 10000

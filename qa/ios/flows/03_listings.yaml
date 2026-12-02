@@ -4,13 +4,13 @@ name: 03_listings
 # S-06 + S-07 (§8.4): Cedar & Smoke net −$50.21, ROAS 1.90× < break-even 3.54×.
 # Gap review: S-07 "See all" → S-10 chip "Orders of: Cedar & Smoke…", ✕ clears it.
 - runFlow: common/launch.yaml
-- tapOn: "Listings"
+- tapOn: "Listings, tab.*"
 - extendedWaitUntil:
     visible: "Search listings"
     timeout: 10000
 - runFlow:
     when:
-      notVisible: "Period: Last month.*"
+      notVisible: "Period: (Last month|Nov 2026).*"
     commands:
       - runFlow: common/last_month.yaml
 - takeScreenshot: ${LANE}_03a_listings

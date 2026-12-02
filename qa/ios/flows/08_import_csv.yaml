@@ -4,7 +4,7 @@ name: 08_import_csv
 # S-14 with the iOS Files picker: run-ios.sh copied src/csv/__fixtures__/*.csv into "On My iPhone". The Order Items
 # fixture is the sample's own November → the preview says the orders are already in Tallyshop (or nothing new).
 - runFlow: common/launch.yaml
-- tapOn: "Orders"
+- tapOn: "Orders, tab.*"
 - extendedWaitUntil:
     visible: "Search order # or listing"
     timeout: 10000

@@ -103,8 +103,16 @@ log "maestro exit $CODE after ${SECS}s"
 # Screenshots (Maestro writes them to the cwd and its test-output dir) → small jpgs.
 find "$OUT/raw" "$OUT/maestro-out" "$OUT/debug" -newer "$MARKER" -name '*.png' 2>/dev/null | while read -r f; do
   base=$(basename "$f" .png)
+  # Failure screenshots have the same step name in every flow: prefix the flow folder.
+  flow=$(echo "$f" | sed -n 's#.*/\([0-9][0-9]_[a-z0-9_]*\)/.*#\1#p')
+  case "$base" in step-*) base="${flow:-x}_$base" ;; esac
   sips -s format jpeg -s formatOptions 70 -Z 1400 "$f" --out "$OUT/shots/$base.jpg" >/dev/null 2>&1 && rm -f "$f"
 done
+# Simulator / XCTest device logs are 25-55 MB per flow: keep only the last 300 lines.
+find "$OUT/maestro-out" "$OUT/debug" -name 'device-*.log' 2>/dev/null | while read -r f; do
+  tail -300 "$f" > "$f.tail" && mv "$f.tail" "$f"
+done
+find "$OUT" -maxdepth 1 -name 'xctest_runner_*.log' -exec sh -c 'tail -300 "$1" > "$1.t" && mv "$1.t" "$1"' _ {} \;
 
 # App log + crash reports.
 xcrun simctl spawn "$UDID" log show --style compact --start "$LOG_START" \

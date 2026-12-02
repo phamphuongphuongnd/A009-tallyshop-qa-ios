@@ -8,5 +8,5 @@ appId: com.mandaglobalvn.tallyshop
     commands:
       - tapOn: "Not now"
 - extendedWaitUntil:
-    visible: "Overview"
+    visible: "Overview, tab.*"
     timeout: 30000
