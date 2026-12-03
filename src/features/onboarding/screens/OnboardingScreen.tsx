@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentRef } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -7,7 +7,15 @@ import { router } from '@/services/router';
 import { useTheme } from '@/theme';
 import { AppMark, Button, Card, ListingCard, RoasBar, TextButton, Txt, Waterfall, IconClose, IconFile, IconLock, IconShield } from '@/ui';
 
-import { ONBOARDING_PAGES, onboardingPageText, useOnboardingFlow, type OnboardingPage } from '../index';
+import {
+  ONBOARDING_BODY_MAX_SCALE,
+  ONBOARDING_PAGES,
+  ONBOARDING_TITLE_MAX_SCALE,
+  onboardingLayout,
+  onboardingPageText,
+  useOnboardingFlow,
+  type OnboardingPage,
+} from '../index';
 
 /** §8 Cedar & Smoke Candle 12 oz, Nov 2026 — the illustration numbers of the mockup (cents). */
 const CEDAR = { revenue: 23460, fees: 3612, labels: 5180, costs: 8050, ads: 11639, net: -5021, roas: 1.9, breakEven: 3.54, sold: 7, margin: -21.4 };
@@ -19,9 +27,12 @@ const CEDAR = { revenue: 23460, fees: 3612, labels: 5180, costs: 8050, ads: 1163
 export default function OnboardingScreen() {
   const flow = useOnboardingFlow();
   const { colors } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const pager = useRef<ComponentRef<typeof ScrollView>>(null);
   const pageWidth = Math.min(width, 640);
+  /** Room between the Skip row and the dots: each page scrolls inside it (B-100 / B-104 — it used to grow past it). */
+  const [pageHeight, setPageHeight] = useState(0);
+  const layout = onboardingLayout(fontScale, pageHeight);
 
   useEffect(() => {
     pager.current?.scrollTo({ x: flow.page * pageWidth, animated: true });
@@ -45,17 +56,26 @@ export default function OnboardingScreen() {
         // Back from the first-shop S-02 opens on page 3: be there before the first frame (B-10).
         contentOffset={{ x: flow.page * pageWidth, y: 0 }}
         onContentSizeChange={() => pager.current?.scrollTo({ x: flow.page * pageWidth, animated: false })}
+        onLayout={(e) => setPageHeight(Math.round(e.nativeEvent.layout.height))}
         style={[styles.pager, { width: pageWidth }]}
       >
         {([0, 1, 2] as const).map((p) => (
-          <ScrollView key={p} style={{ width: pageWidth }} contentContainerStyle={styles.page} accessibilityElementsHidden={p !== flow.page} importantForAccessibility={p === flow.page ? 'auto' : 'no-hide-descendants'}>
-            <View style={[styles.stage, { backgroundColor: colors.primarySoft }]}>
-              <Illustration page={p} />
-            </View>
-            <Txt variant="display" accessibilityRole="header">
+          <ScrollView
+            key={p}
+            style={{ width: pageWidth, height: pageHeight || undefined }}
+            contentContainerStyle={styles.page}
+            accessibilityElementsHidden={p !== flow.page}
+            importantForAccessibility={p === flow.page ? 'auto' : 'no-hide-descendants'}
+          >
+            {layout.illustration !== 'none' ? (
+              <View style={[styles.stage, layout.illustration === 'compact' && styles.stageCompact, { backgroundColor: colors.primarySoft }]}>
+                <Illustration page={p} compact={layout.illustration === 'compact'} />
+              </View>
+            ) : null}
+            <Txt variant="display" accessibilityRole="header" maxFontSizeMultiplier={ONBOARDING_TITLE_MAX_SCALE}>
               {onboardingPageText(p).title}
             </Txt>
-            <Txt variant="body" color="inkMuted">
+            <Txt variant="body" color="inkMuted" maxFontSizeMultiplier={ONBOARDING_BODY_MAX_SCALE}>
               {onboardingPageText(p).subtitle}
             </Txt>
           </ScrollView>
@@ -76,7 +96,7 @@ export default function OnboardingScreen() {
                 if (next) router.replace(next);
               }}
             />
-            <Txt variant="caption" color="inkMuted" align="center">
+            <Txt variant="caption" color="inkMuted" align="center" maxFontSizeMultiplier={ONBOARDING_BODY_MAX_SCALE}>
               {t('common:notAffiliated')}
             </Txt>
           </>
@@ -100,7 +120,7 @@ function Dots({ page }: { page: OnboardingPage }) {
 }
 
 /** Decorative: the same numbers are in the page text, so screen readers skip it. */
-function Illustration({ page }: { page: OnboardingPage }) {
+function Illustration({ page, compact }: { page: OnboardingPage; compact: boolean }) {
   const { colors } = useTheme();
   const body = (() => {
     if (page === 0) {
@@ -142,7 +162,7 @@ function Illustration({ page }: { page: OnboardingPage }) {
     }
     return (
       <View style={styles.illusCenter}>
-        <AppMark size={112} radius={28} tile={colors.shopMoss} ink={colors.cream} />
+        <AppMark size={compact ? 64 : 112} radius={compact ? 16 : 28} tile={colors.shopMoss} ink={colors.cream} />
         <View style={styles.badges}>
           <Badge icon={IconLock} text={t('system:s01.illus.noLogin')} />
           <Badge icon={IconShield} text={t('system:s01.illus.noAccount')} />
@@ -186,9 +206,11 @@ const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center' },
   top: { alignItems: 'flex-end', paddingHorizontal: 12, minHeight: 48 },
   skipSpace: { height: 48 },
-  pager: { flex: 1 },
+  // Pages must not draw over the Skip row or the dots.
+  pager: { flex: 1, overflow: 'hidden' },
   page: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 16, gap: 12 },
   stage: { borderRadius: 24, padding: 20, marginBottom: 20, minHeight: 240, justifyContent: 'center' },
+  stageCompact: { padding: 14, marginBottom: 4, minHeight: 0 },
   bottom: { paddingHorizontal: 24, paddingBottom: 16, gap: 10 },
   dots: { flexDirection: 'row', gap: 6, marginBottom: 6, minHeight: 12, alignItems: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4 },

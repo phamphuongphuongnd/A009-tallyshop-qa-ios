@@ -10,6 +10,7 @@ import { clampIso, dateToIso, isoToDate, rangeOrderError } from '../dates';
 import { formatDate, formatMoney, formatMonth, formatPercent, formatRoas, moneyA11y } from '../format';
 import { atLeastScale, segmentsStacked, stackRows, statColumns } from '../layout';
 import { roasScale } from '../RoasBar';
+import { TAB_LABEL_MIN, tabBarHeight, tabLabelFont } from '../tabLabel';
 import { waterfallBars } from '../Waterfall';
 
 describe('format (Money.md)', () => {
@@ -144,15 +145,37 @@ describe('dates', () => {
   });
 });
 
-describe('tab bar at large text (B-08)', () => {
-  // TabBar.tsx imports lucide (ESM) → load only the pure helper through jest.requireActual of a stubbed module.
-  jest.mock('lucide-react-native', () => ({}));
-  const { tabBarHeight, TAB_LABEL_MAX_SCALE } = jest.requireActual('../TabBar') as typeof import('../TabBar');
-  it('labels grow at most ×1.3 and the bar grows with them', () => {
-    expect(TAB_LABEL_MAX_SCALE).toBe(1.3);
-    expect(tabBarHeight(1, 62)).toBe(62);
-    expect(tabBarHeight(0.8, 62)).toBe(62);
-    expect(tabBarHeight(1.3, 62)).toBe(66);
-    expect(tabBarHeight(2, 62)).toBe(66);
+describe('tab labels (B-08, B-30)', () => {
+  const LABELS = ['Overview', 'Listings', 'Orders', 'Ads', 'Payouts'];
+  const A13 = 1080 / 2.625; // 411 dp
+  /** The longest label at a measured ~0.59 em per character fits its tab (tab = bar / 5, 2 px padding each side). */
+  const fits = (bar: number, scale: number) => 8 * 0.59 * tabLabelFont(bar, scale, LABELS).fontSize <= bar / 5 - 4;
+
+  it('follows the text size up to ×1.3 when there is room', () => {
+    expect(tabLabelFont(A13 - 8, 1, LABELS).fontSize).toBe(11);
+    expect(tabLabelFont(A13 - 8, 0.8, LABELS).fontSize).toBe(11);
+    expect(tabLabelFont(A13 - 8, 2, LABELS).fontSize).toBe(14.3);
+  });
+
+  it('320 dp at 200 %: capped so "Overview" fits instead of "Overvie" (B-30), never below the floor', () => {
+    const f = tabLabelFont(320 - 8, 2, LABELS);
+    expect(f.fontSize).toBeLessThanOrEqual(11);
+    expect(f.fontSize).toBeGreaterThanOrEqual(TAB_LABEL_MIN);
+    for (const [bar, scale] of [
+      [312, 2],
+      [312, 1],
+      [352, 1.3],
+      [A13 - 8, 2],
+      [632, 2],
+    ] as const) {
+      expect(fits(bar, scale)).toBe(true);
+    }
+  });
+
+  it('the bar grows with the label line', () => {
+    expect(tabBarHeight(tabLabelFont(A13 - 8, 1, LABELS).lineHeight, 62)).toBe(62);
+    expect(tabBarHeight(19, 62)).toBe(67);
+    expect(tabBarHeight(12, 62)).toBe(62);
   });
 });
+

@@ -28,6 +28,7 @@ import {
 } from '@/ui';
 
 import { PAGE_MORE, type AllShopsPayoutsView, type DepositRow, type NotPaidOutRow, type PayoutLine, type PayoutsView, type ShopPayoutsView } from '../payoutsView';
+import { useStagedRender } from './useStagedRender';
 
 export interface PayoutsBodyProps {
   view: PayoutsView;
@@ -108,6 +109,8 @@ function ShopBody({
   onShowMoreDeposits,
   guide,
 }: PayoutsBodyProps & { view: ShopPayoutsView }) {
+  // B-11: hero + "+ / −" table on the first frame, orders the next, deposits and the rest after that.
+  const stage = useStagedRender(2);
   return (
     <>
       <Card>
@@ -125,7 +128,7 @@ function ShopBody({
 
       {view.negativeCard ? <NegativeCard text={view.negativeCard} /> : null}
 
-      {view.notPaidOut.length > 0 ? (
+      {stage >= 1 && view.notPaidOut.length > 0 ? (
         <>
           <SectionHeader title={t('payouts:s17.notPaidOut')} />
           <ListGroup>
@@ -137,6 +140,32 @@ function ShopBody({
         </>
       ) : null}
 
+      {stage >= 2 ? (
+        <DepositsSection
+          view={view}
+          onDepositPress={onDepositPress}
+          onDeleteDeposit={onDeleteDeposit}
+          onAddDeposit={onAddDeposit}
+          onImportDeposits={onImportDeposits}
+          onShowMoreDeposits={onShowMoreDeposits}
+          guide={guide}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function DepositsSection({
+  view,
+  onDepositPress,
+  onDeleteDeposit,
+  onAddDeposit,
+  onImportDeposits,
+  onShowMoreDeposits,
+  guide,
+}: PayoutsBodyProps & { view: ShopPayoutsView }) {
+  return (
+    <>
       <SectionHeader title={t('payouts:s17.deposits')} action={`+ ${t('payouts:s17.addDeposit')}`} onAction={onAddDeposit} />
       {view.deposits.length > 0 ? (
         <ListGroup>
@@ -176,14 +205,15 @@ function OrderRow({ row, onPress }: { row: NotPaidOutRow; onPress?: () => void }
       onPress={onPress}
       accessibilityLabel={t('payouts:s17.orderA11y', { title: row.title, status: subtitle, left: row.leftText })}
       value={
-        <View style={styles.left}>
-          <Txt style={[font(700, 15, 20), { fontVariant: ['tabular-nums'] }]}>{row.leftText}</Txt>
+        // One text node per row (nested spans), no wrapper View — B-11 fewer views per row.
+        <Txt style={[font(700, 15, 20), styles.right, { fontVariant: ['tabular-nums'] }]}>
+          {row.leftText}
           {row.ofText ? (
             <Txt style={font(400, 12.5, 17)} color="inkMuted">
               {` ${row.ofText}`}
             </Txt>
           ) : null}
-        </View>
+        </Txt>
       }
     />
   );
@@ -224,6 +254,6 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   noteBox: { alignItems: 'flex-start', gap: 2 },
   note: { paddingHorizontal: 4 },
-  left: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', justifyContent: 'flex-end' },
+  right: { textAlign: 'right' },
   dot: { width: 10, height: 10, borderRadius: 5, marginHorizontal: 4 },
 });

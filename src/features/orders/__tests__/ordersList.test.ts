@@ -13,6 +13,7 @@ import {
   formatMonth,
   formatUsd,
   getOrderDetail,
+  flattenGroups,
   groupByDay,
   isIsoDay,
   nowLocalIso,
@@ -191,5 +192,19 @@ describe('S-12 Order detail', () => {
     const id = s.orderId('3408');
     setRefund(s.db, id, { refundDate: '2026-11-20', full: false, amountCents: 2000 });
     expect(getOrderDetail(s.db, s.model(), id)!.chips.map((c) => c.text)).toContain('Refunded $20.00');
+  });
+});
+
+describe('B-19: S-10 list items', () => {
+  it('flattenGroups: a day heading, then its orders with first / last for the card corners', () => {
+    const row = (orderId: number, orderDate: string) => ({ orderId, orderDate }) as OrderRow;
+    const groups = groupByDay([row(3, '2026-11-26'), row(2, '2026-11-26'), row(1, '2026-11-24')]);
+    expect(flattenGroups(groups).map((i) => (i.kind === 'day' ? i.label : `${i.row.orderId}${i.first ? 'F' : ''}${i.last ? 'L' : ''}`))).toEqual([
+      'Nov 26',
+      '3F',
+      '2L',
+      'Nov 24',
+      '1FL',
+    ]);
   });
 });

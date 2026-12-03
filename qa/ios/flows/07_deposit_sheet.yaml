@@ -6,6 +6,13 @@ name: 07_deposit_sheet
 - runFlow: common/launch.yaml
 - openLink: tallyshop://payouts/deposits/new
 - runFlow: common/open_link_confirm.yaml
+- runFlow:
+    when:
+      visible: "Which shop\\?"
+    commands:
+      - tapOn: "Willow & Wick.*"
+      - waitForAnimationToEnd:
+          timeout: 3000
 - extendedWaitUntil:
     visible: "Amount"
     timeout: 15000

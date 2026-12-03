@@ -14,7 +14,8 @@ export { ListingCard, ListingThumb, type ListingCardProps } from './ListingCard'
 export { Waterfall, waterfallBars, type WaterfallBar, type WaterfallStep } from './Waterfall';
 export { RoasBar, roasScale } from './RoasBar';
 export { AppHeader, NavBar, type HeaderShop } from './AppHeader';
-export { TABS, TAB_LABEL_MAX_SCALE, TabBarPreview, TabIcon, TabLabel, tabBarHeight, useTabBarOptions } from './TabBar';
+export { TABS, TabBarPreview, TabIcon, TabLabel, useTabBarOptions } from './TabBar';
+export { TAB_LABEL_MAX_SCALE, TAB_LABEL_MIN, tabBarHeight, tabLabelFont, type TabLabelFont } from './tabLabel';
 export {
   FieldShell,
   MoneyField,

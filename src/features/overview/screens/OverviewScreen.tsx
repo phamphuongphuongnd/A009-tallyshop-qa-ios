@@ -33,7 +33,9 @@ import {
 } from '@/ui';
 
 import { DataBoundary, GuideLink, ScreenFrame } from '../../profit/components/bits';
-import { AddMenu, FAB_SPACE, TabScreenHeader, themeShopColor, useSnackbarAboveFab } from '../../shell';
+import { usePeriodViewReady } from '@/state';
+
+import { AddMenu, FAB_SPACE, FabClear, TabLoading, TabScreenHeader, themeShopColor, useSnackbarAboveFab } from '../../shell';
 import { useListingMeta } from '../../profit/useProfit';
 import type { OverviewView, ReminderCard as Reminder, ReminderKind } from '../overview';
 import { useOverview } from '../useOverview';
@@ -72,7 +74,13 @@ function reminderAction(r: Reminder) {
   }
 }
 
+/** Perf round 2: header + skeleton on the first frame of a new (shops, period); the numbers one frame later. */
 function Overview() {
+  const { ready, sp } = usePeriodViewReady();
+  return ready ? <OverviewBody /> : <TabLoading sp={sp} cards={3} />;
+}
+
+function OverviewBody() {
   const { vm, sp, dismiss } = useOverview();
   const meta = useListingMeta();
   const { colors } = useTheme();
@@ -95,14 +103,16 @@ function Overview() {
           ))}
 
           {vm.empty ? (
-            <EmptyState
-              icon={IconListings}
-              title={vm.emptyTitle ?? ''}
-              body={t('profit:s04.empty.body')}
-              primary={{ label: t('profit:s04.empty.import'), onPress: () => router.push(routes.importStart({ shopId: sp.shop?.id })) }}
-              secondary={{ label: t('profit:s04.empty.addOrder'), onPress: () => router.push(routes.orderNew({ shopId: sp.shop?.id })) }}
-              link={{ label: t('profit:s04.empty.howTo'), onPress: () => router.push(routes.guideArticle('etsy-csv')) }}
-            />
+            <FabClear>
+              <EmptyState
+                icon={IconListings}
+                title={vm.emptyTitle ?? ''}
+                body={t('profit:s04.empty.body')}
+                primary={{ label: t('profit:s04.empty.import'), onPress: () => router.push(routes.importStart({ shopId: sp.shop?.id })) }}
+                secondary={{ label: t('profit:s04.empty.addOrder'), onPress: () => router.push(routes.orderNew({ shopId: sp.shop?.id })) }}
+                link={{ label: t('profit:s04.empty.howTo'), onPress: () => router.push(routes.guideArticle('etsy-csv')) }}
+              />
+            </FabClear>
           ) : (
             <>
               <Hero vm={vm} isAll={sp.isAll} />

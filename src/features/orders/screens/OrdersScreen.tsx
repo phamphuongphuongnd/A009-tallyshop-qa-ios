@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { formatPeriod } from '@/features/period/format';
-import { AddMenu, FAB_SPACE, TabScreenHeader, useSnackbarAboveFab } from '@/features/shell';
+import { AddMenu, FAB_SPACE, FabClear, TabScreenHeader, useSnackbarAboveFab } from '@/features/shell';
 import { DataBoundary, ScreenFrame } from '@/features/profit/components/bits';
 import { t } from '@/i18n';
 import { parseId, routes } from '@/routes';
@@ -14,7 +14,7 @@ import { Content, EmptyState, IconButton, IconClose, IconImport, IconOrders, Ico
 
 import { OrderRowView } from '../components/OrderRowView';
 import { useOrdersList } from '../hooks';
-import { ORDER_FILTERS, filterFromRoute, type OrderDayGroup, type OrderFilter } from '../ordersList';
+import { ORDER_FILTERS, filterFromRoute, type OrderFilter, type OrderListItem } from '../ordersList';
 
 /** S-10 Orders (tab 3) — product.md §5 S-10, mockup 07-orders. */
 export default function OrdersScreen() {
@@ -62,30 +62,47 @@ function OrdersScreenBody() {
       </Content>
       {list.listingName ? <ListingChip name={list.listingName} onClear={() => setListingId(null)} /> : null}
       <FilterChips value={list.filter} onChange={list.setFilter} />
-      <FlatList<OrderDayGroup>
-        data={list.groups}
-        keyExtractor={(g) => g.date}
+      <FlatList<OrderListItem>
+        data={list.items}
+        keyExtractor={(it) => it.key}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.listPad, { paddingBottom: FAB_SPACE }]}
-        renderItem={({ item }) => (
-          <Content gap={6}>
-            <Overline>{item.label}</Overline>
-            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              {item.rows.map((r, i) => (
-                <OrderRowView key={r.orderId} row={r} first={i === 0} showShop={list.showShop} onPress={() => router.push(routes.order(r.orderId))} />
-              ))}
-            </View>
-          </Content>
-        )}
+        // B-19: one screenful first, then small batches (rows are flat now — see flattenGroups).
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={7}
+        renderItem={({ item }) =>
+          item.kind === 'day' ? (
+            <Content style={styles.dayHead}>
+              <Overline>{item.label}</Overline>
+            </Content>
+          ) : (
+            <Content>
+              <View
+                style={[
+                  styles.cardSide,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                  item.first && styles.cardTop,
+                  item.last && styles.cardBottom,
+                ]}
+              >
+                <OrderRowView row={item.row} first={item.first} showShop={list.showShop} onPress={() => router.push(routes.order(item.row.orderId))} />
+              </View>
+            </Content>
+          )
+        }
         ListEmptyComponent={
           list.totalInPeriod === 0 ? (
-            <EmptyState
-              icon={IconOrders}
-              title={list.empty ?? ''}
-              body={t('orders:s10.emptyBody')}
-              primary={{ label: t('orders:s10.importCsv'), onPress: openImport }}
-              secondary={{ label: t('orders:s10.addOrder'), onPress: openAdd }}
-            />
+            // B-101: the buttons end left of the "+" FAB column (iPhone SE, 320–414 dp).
+            <FabClear>
+              <EmptyState
+                icon={IconOrders}
+                title={list.empty ?? ''}
+                body={t('orders:s10.emptyBody')}
+                primary={{ label: t('orders:s10.importCsv'), onPress: openImport }}
+                secondary={{ label: t('orders:s10.addOrder'), onPress: openAdd }}
+              />
+            </FabClear>
           ) : (
             <Content>
               <Txt color="inkMuted" align="center" style={styles.noMatch}>
@@ -186,7 +203,10 @@ const styles = StyleSheet.create({
   chips: { gap: 8, paddingHorizontal: 16, paddingVertical: 4 },
   chipFrame: { minHeight: 48, justifyContent: 'center' },
   chip: { borderWidth: 1, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
-  card: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
-  listPad: { gap: 8, paddingTop: 4 },
+  cardSide: { borderLeftWidth: 1, borderRightWidth: 1, overflow: 'hidden' },
+  cardTop: { borderTopWidth: 1, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  cardBottom: { borderBottomWidth: 1, borderBottomLeftRadius: 16, borderBottomRightRadius: 16, marginBottom: 8 },
+  dayHead: { paddingTop: 4, paddingBottom: 6 },
+  listPad: { paddingTop: 4 },
   noMatch: { marginTop: 32 },
 });

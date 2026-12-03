@@ -10,3 +10,16 @@ appId: com.mandaglobalvn.tallyshop
 - extendedWaitUntil:
     visible: "Overview(, tab.*)?"
     timeout: 30000
+# The app remembers the last shop picked (flow 02 visits All shops): every flow starts on Willow & Wick.
+- runFlow:
+    when:
+      notVisible: "Shop: Willow & Wick.*"
+    commands:
+      - tapOn: "Shop: .*"
+      - extendedWaitUntil:
+          visible: "Willow & Wick, Net.*"
+          timeout: 10000
+      - tapOn: "Willow & Wick, Net.*"
+      - extendedWaitUntil:
+          visible: "Shop: Willow & Wick.*"
+          timeout: 10000

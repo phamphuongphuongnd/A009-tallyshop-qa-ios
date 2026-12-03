@@ -6,10 +6,13 @@
  *     <ScrollView contentContainerStyle={{ paddingBottom: FAB_SPACE }}>…</ScrollView>
  *     <AddMenu />
  *   </SafeAreaView>
- * plus `useSnackbarAboveFab()` (Undo snackbar above the FAB, B-05). `TabHeader` / `AddFab` are the older names (same components).
+ * plus `useSnackbarAboveFab()` (Undo snackbar above the FAB, B-05), `<FabClear>` around an EmptyState with buttons
+ * (B-101) and `<TabLoading>` for the first frame before the numbers (`usePeriodViewReady()`, perf round 2). `TabHeader` / `AddFab` are the older names (same components).
  */
 export { TabScreenHeader, TabScreenHeader as TabHeader, headerShop } from './TabScreenHeader';
 export { ADD_ACTIONS, AddMenu, AddMenu as AddFab, FAB_SPACE, addActionHref, type AddAction } from './AddMenu';
 export { themeShopColor } from './shopColor';
 export { FAB_MARGIN, SNACK_GAP, snackOffsetAboveFab, useSnackbarAboveFab } from './snackOffset';
+export { FabClear, fabClearInset } from './FabClear';
+export { TabLoading } from './TabLoading';
 export { SwipeRow } from '@/features/profit/components/SwipeRow';

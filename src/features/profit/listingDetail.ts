@@ -148,8 +148,9 @@ export function buildListingDetail(
   period: Period,
   today: IsoDate,
   shopName: string | null = null,
+  periodResult?: ListingPeriodResult,
 ): ListingDetail | undefined {
-  const l = listingInPeriod(model, listingId, period);
+  const l = periodResult ?? listingInPeriod(model, listingId, period);
   const listing = model.listingById.get(listingId);
   if (!l || !listing) return undefined;
   const shop = model.shopById.get(listing.shopId);

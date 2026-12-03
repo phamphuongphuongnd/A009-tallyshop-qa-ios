@@ -39,6 +39,22 @@ export function onboardingReducer(page: OnboardingPage, a: OnboardingAction): On
   }
 }
 
+/**
+ * S-01 page layout for the text size and the room between "Skip" and the dots (B-100 iPhone SE, B-104 AX3):
+ * the title is capped at 1.5× (a 32 pt display title at AX3 was ~730 pt tall), the subtitle at 2×; the illustration
+ * is decorative (its numbers are in the text) so it goes above 2× text (iOS AX3+), and is compact at large text or on a
+ * short screen.
+ */
+export const ONBOARDING_TITLE_MAX_SCALE = 1.5;
+export const ONBOARDING_BODY_MAX_SCALE = 2;
+
+export function onboardingLayout(fontScale: number, pageHeight: number): { illustration: 'full' | 'compact' | 'none' } {
+  // iOS AX3 ≈ 2.35× and up: no room. Android's largest (200 %) keeps it, compact (the CSV row must stay readable).
+  if (fontScale > 2.05) return { illustration: 'none' };
+  if (fontScale >= 1.6 || (pageHeight > 0 && pageHeight < 520)) return { illustration: 'compact' };
+  return { illustration: 'full' };
+}
+
 const PAGE_KEYS = ['p1', 'p2', 'p3'] as const;
 
 /** Title + subtitle of a page (product.md S-01 / mockup). */

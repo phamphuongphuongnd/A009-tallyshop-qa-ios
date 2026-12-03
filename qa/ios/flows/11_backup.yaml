@@ -7,9 +7,9 @@ name: 11_backup
 - runFlow: common/settings.yaml
 - scrollUntilVisible:
     element:
-      text: "Backup & restore"
+      text: "Backup & restore.*"
     timeout: 15000
-- tapOn: "Backup & restore"
+- tapOn: "Backup & restore.*"
 - extendedWaitUntil:
     visible: "Back up now"
     timeout: 10000
@@ -66,9 +66,9 @@ name: 11_backup
 - runFlow: common/settings.yaml
 - scrollUntilVisible:
     element:
-      text: "Backup & restore"
+      text: "Backup & restore.*"
     timeout: 15000
-- tapOn: "Backup & restore"
+- tapOn: "Backup & restore.*"
 - extendedWaitUntil:
     visible: ".*Weekly to .*"
     timeout: 10000

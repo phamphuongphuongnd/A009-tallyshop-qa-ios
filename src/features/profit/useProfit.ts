@@ -9,7 +9,7 @@ import type { AppDb } from '@/db/types';
 import { files } from '@/files';
 import type { ShopColor } from '@/theme';
 import { useLive } from '@/db/useLive';
-import { memoForModel } from '@/state/engineCache';
+import { cachedListingInPeriod, memoForModel } from '@/state/engineCache';
 import { useEngineModelFor, usePeriodView } from '@/state/useShopAndPeriod';
 
 import { buildListingDetail } from './listingDetail';
@@ -36,7 +36,9 @@ export function useListingDetail(listingId: number) {
   const shopName = sp.shops.find((s) => s.id === listing?.shopId)?.name ?? null;
   return {
     detail: listing
-      ? memoForModel(model, ['ld', listingId, sp.period.from, sp.period.to, sp.today, shopName].join('|'), () => buildListingDetail(model, listingId, sp.period, sp.today, shopName))
+      ? memoForModel(model, ['ld', listingId, sp.period.from, sp.period.to, sp.today, shopName].join('|'), () =>
+          buildListingDetail(model, listingId, sp.period, sp.today, shopName, cachedListingInPeriod(model, listingId, sp.period)),
+        )
       : undefined,
     /** DB row (photo_path, sku…) for the header and Costs. */
     listing,

@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { parseId, routes } from '@/routes';
+import { useAfterFrame } from '@/state';
 import { router } from '@/services/router';
 import { font, useTheme } from '@/theme';
 import {
@@ -75,6 +76,7 @@ function Detail({ listingId }: { listingId: number }) {
   const { detail, listing } = useListingDetail(listingId);
   const costs = useListingCosts(listingId);
   const meta = useListingMeta().get(listingId);
+  const more = useAfterFrame(`s07|${listingId}`);
   if (!detail || !listing) return <Missing />;
   const d = detail;
   const subtitle = [d.shopName, d.etsyListingId ? t('profit:s07.etsyId', { id: d.etsyListingId }) : null].filter(Boolean).join(' · ');
@@ -119,105 +121,110 @@ function Detail({ listingId }: { listingId: number }) {
             </Card>
           )}
 
-          {d.orders.length > 0 ? (
+          {/* Perf round 2: head + hero + waterfall on the first frame (the push starts at once); orders, ads, costs next. */}
+          {more ? (
             <>
-              <SectionHeader
-                title={t('profit:s07.orders')}
-                action={d.ordersTotal > d.orders.length ? t('profit:s07.seeAllCount', { count: d.ordersTotal }) : undefined}
-                onAction={() => router.push(routes.orders({ listingId }))}
-              />
-              <ListGroup>
-                {d.orders.map((o) => {
-                  const tags = [t('profit:s07.qty', { count: o.qty }), o.offsite ? t('profit:s07.offsite') : null, o.refunded ? t('profit:s07.refunded') : null];
-                  return (
-                    <ListRow
-                      key={String(o.orderId)}
-                      title={
-                        o.etsyOrderId
-                          ? t('profit:s07.orderTitle', { num: o.etsyOrderId, date: formatDayMonth(o.orderDate) })
-                          : t('profit:s07.orderTitleManual', { date: formatDayMonth(o.orderDate) })
-                      }
-                      subtitle={tags.filter(Boolean).join(' · ')}
-                      value={
-                        <View style={styles.right}>
-                          <Money cents={o.profitBeforeAdsCents} size="row" tone="profit" />
-                          <Txt variant="caption" color="inkMuted">
-                            {t('profit:s07.beforeAds')}
-                          </Txt>
-                        </View>
-                      }
-                      onPress={() => router.push(routes.order(o.orderId))}
-                    />
-                  );
-                })}
-              </ListGroup>
-            </>
-          ) : null}
-
-          <View style={styles.secRow}>
-            <Txt variant="headline" accessibilityRole="header" style={styles.flex}>
-              {t('profit:s07.etsyAds')}
-            </Txt>
-            <TextButton label={`+ ${t('profit:s07.addAdSpend')}`} onPress={() => router.push(routes.adSpendNew({ shopId: d.shopId, listingId }))} />
-          </View>
-          {d.ads.length > 0 ? (
-            <ListGroup>
-              {d.ads.map((a) => (
-                <ListRow
-                  key={`${a.kind}:${String(a.entryId)}`}
-                  title={a.title}
-                  subtitle={a.subtitle}
-                  value={
-                    a.kind === 'split' ? (
-                      <View style={styles.inline}>
-                        <Money cents={a.spendCents} size="row" tone="plain" />
-                        <EstTag />
-                      </View>
-                    ) : undefined
-                  }
-                  onPress={() => router.push(routes.adSpendEdit(a.entryId))}
+            {d.orders.length > 0 ? (
+              <>
+                <SectionHeader
+                  title={t('profit:s07.orders')}
+                  action={d.ordersTotal > d.orders.length ? t('profit:s07.seeAllCount', { count: d.ordersTotal }) : undefined}
+                  onAction={() => router.push(routes.orders({ listingId }))}
                 />
-              ))}
-            </ListGroup>
-          ) : null}
+                <ListGroup>
+                  {d.orders.map((o) => {
+                    const tags = [t('profit:s07.qty', { count: o.qty }), o.offsite ? t('profit:s07.offsite') : null, o.refunded ? t('profit:s07.refunded') : null];
+                    return (
+                      <ListRow
+                        key={String(o.orderId)}
+                        title={
+                          o.etsyOrderId
+                            ? t('profit:s07.orderTitle', { num: o.etsyOrderId, date: formatDayMonth(o.orderDate) })
+                            : t('profit:s07.orderTitleManual', { date: formatDayMonth(o.orderDate) })
+                        }
+                        subtitle={tags.filter(Boolean).join(' · ')}
+                        value={
+                          <View style={styles.right}>
+                            <Money cents={o.profitBeforeAdsCents} size="row" tone="profit" />
+                            <Txt variant="caption" color="inkMuted">
+                              {t('profit:s07.beforeAds')}
+                            </Txt>
+                          </View>
+                        }
+                        onPress={() => router.push(routes.order(o.orderId))}
+                      />
+                    );
+                  })}
+                </ListGroup>
+              </>
+            ) : null}
 
-          {costs ? (
-            <>
-              <SectionHeader title={t('profit:s07.costs')} />
+            <View style={styles.secRow}>
+              <Txt variant="headline" accessibilityRole="header" style={styles.flex}>
+                {t('profit:s07.etsyAds')}
+              </Txt>
+              <TextButton label={`+ ${t('profit:s07.addAdSpend')}`} onPress={() => router.push(routes.adSpendNew({ shopId: d.shopId, listingId }))} />
+            </View>
+            {d.ads.length > 0 ? (
               <ListGroup>
-                <ListRow
-                  title={t('profit:s07.unitCost')}
-                  value={
-                    costs.unitCost.cents === null
-                      ? t('profit:s07.noCost')
-                      : costs.unitCost.fromText
-                        ? t('profit:s07.costSince', { amount: formatMoney(costs.unitCost.cents), date: costs.unitCost.fromText })
-                        : formatMoney(costs.unitCost.cents)
-                  }
-                  chevron
-                  onPress={() => router.push(routes.unitCosts(listingId))}
-                />
-                {costs.variations.map((v) => (
+                {d.ads.map((a) => (
                   <ListRow
-                    key={v.variation.id}
-                    title={v.variation.name}
+                    key={`${a.kind}:${String(a.entryId)}`}
+                    title={a.title}
+                    subtitle={a.subtitle}
                     value={
-                      v.effectiveCents === null
-                        ? t('profit:s07.noCost')
-                        : v.ownCents === null
-                          ? t('profit:s07.variationInherited', { amount: formatMoney(v.effectiveCents) })
-                          : formatMoney(v.effectiveCents)
+                      a.kind === 'split' ? (
+                        <View style={styles.inline}>
+                          <Money cents={a.spendCents} size="row" tone="plain" />
+                          <EstTag />
+                        </View>
+                      ) : undefined
                     }
-                    chevron
-                    onPress={() => router.push(routes.unitCosts(listingId, { variationId: v.variation.id }))}
+                    onPress={() => router.push(routes.adSpendEdit(a.entryId))}
                   />
                 ))}
-                <ListRow
-                  title={t('profit:s07.defaultLabel', { amount: formatMoney(costs.defaultLabelCents) })}
-                  value={<EstTag />}
-                />
-                {costs.laborMinutes !== null ? <ListRow title={t('profit:s07.labor', { minutes: costs.laborMinutes })} /> : null}
               </ListGroup>
+            ) : null}
+
+            {costs ? (
+              <>
+                <SectionHeader title={t('profit:s07.costs')} />
+                <ListGroup>
+                  <ListRow
+                    title={t('profit:s07.unitCost')}
+                    value={
+                      costs.unitCost.cents === null
+                        ? t('profit:s07.noCost')
+                        : costs.unitCost.fromText
+                          ? t('profit:s07.costSince', { amount: formatMoney(costs.unitCost.cents), date: costs.unitCost.fromText })
+                          : formatMoney(costs.unitCost.cents)
+                    }
+                    chevron
+                    onPress={() => router.push(routes.unitCosts(listingId))}
+                  />
+                  {costs.variations.map((v) => (
+                    <ListRow
+                      key={v.variation.id}
+                      title={v.variation.name}
+                      value={
+                        v.effectiveCents === null
+                          ? t('profit:s07.noCost')
+                          : v.ownCents === null
+                            ? t('profit:s07.variationInherited', { amount: formatMoney(v.effectiveCents) })
+                            : formatMoney(v.effectiveCents)
+                      }
+                      chevron
+                      onPress={() => router.push(routes.unitCosts(listingId, { variationId: v.variation.id }))}
+                    />
+                  ))}
+                  <ListRow
+                    title={t('profit:s07.defaultLabel', { amount: formatMoney(costs.defaultLabelCents) })}
+                    value={<EstTag />}
+                  />
+                  {costs.laborMinutes !== null ? <ListRow title={t('profit:s07.labor', { minutes: costs.laborMinutes })} /> : null}
+                </ListGroup>
+              </>
+            ) : null}
             </>
           ) : null}
           <Footer />

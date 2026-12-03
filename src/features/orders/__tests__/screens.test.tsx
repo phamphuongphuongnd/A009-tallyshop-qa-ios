@@ -4,6 +4,9 @@
  */
 import 'react-native-gesture-handler/jestSetup';
 
+import { act } from 'react';
+import { DeviceEventEmitter, Keyboard } from 'react-native';
+
 import type { AppDb } from '@/db/types';
 import { getOrderFull, findOrderByEtsyId } from '@/db/repos/orders';
 import { markTablesChanged } from '@/db/useLive';
@@ -81,11 +84,19 @@ describe('S-10 Orders', () => {
   it('Willow & Wick, Nov 2026: day groups, rows with profit, revenue and chips', async () => {
     const r = await render(<OrdersScreen />);
     const text = screenText(r);
-    for (const s of ['Willow & Wick', 'Nov 2026', 'NOV 26', '#3416', '$11.35', '$34.00 rev.', 'Held', 'Partly paid out', 'Offsite', 'Refunded $10.00', 'est. label']) {
+    for (const s of ['Willow & Wick', 'Nov 2026', 'NOV 26', '#3416', '$11.35', '$34.00 rev.', 'Held', 'Partly paid out', 'Offsite', 'est. label']) {
       expect(text).toContain(s);
     }
     expect(text).toContain('Custom Name Candle · Large 16 oz');
     expect(text).toContain('Wax Melt Sampler × 2');
+    // B-19: only the first screenful is mounted (12 list items = 6 days + 6 orders); the rest comes while scrolling.
+    expect(text).not.toContain('#3401');
+    await change(r, 'Search order # or listing', 'onChangeText', '3408');
+    expect(screenText(r)).toContain('Refunded $10.00');
+    // B-103: the row's screen-reader label carries its chips.
+    expect(labels(r).find((l) => l.startsWith('#3408'))).toBe(
+      '#3408, Custom Name Candle · Large 16 oz, revenue $52.00, profit before ads $13.12, Offsite, Refunded $10.00, est. label, Paid out',
+    );
   });
 
   it('filter chip "Offsite Ads" and search', async () => {
@@ -254,6 +265,24 @@ describe('S-11 Order editor', () => {
     expect(text).toContain('Fix the amounts marked in red to see the numbers.');
     expect(text).not.toMatch(/−\$9\d\d/);
     expect(text).toContain('Profit before ads|—');
+  });
+
+  it('B-102: keyboard up → summary + Save scroll with the form, "Done" bar hides the keyboard (iOS)', async () => {
+    const r = await render(<OrderEditorScreen />);
+    expect(labels(r)).not.toContain('Done');
+    await act(async () => {
+      DeviceEventEmitter.emit('keyboardWillShow', { endCoordinates: { screenX: 0, screenY: 400, width: 375, height: 260 } });
+    });
+    expect(labels(r)).toContain('Done');
+    expect(screenText(r)).toContain('Save order');
+    const dismiss = jest.spyOn(Keyboard, 'dismiss');
+    await press(r, 'Done');
+    expect(dismiss).toHaveBeenCalled();
+    await act(async () => {
+      DeviceEventEmitter.emit('keyboardWillHide', { endCoordinates: { screenX: 0, screenY: 667, width: 375, height: 0 } });
+    });
+    expect(labels(r)).not.toContain('Done');
+    dismiss.mockRestore();
   });
 
   it('All shops: "Which shop?" first, no items until a shop is chosen', async () => {

@@ -106,7 +106,7 @@ const KINDS: ChipKind[] = [
 ];
 
 describe.each<'light' | 'dark'>(['light', 'dark'])('UI kit renders — %s', (scheme) => {
-  it('B-08: header period never truncates, shop name has an a11y label; tab labels cap at ×1.3 and shrink to fit', async () => {
+  it('B-08: header period never truncates, shop name has an a11y label; tab labels get a size that fits (no OS scaling on top)', async () => {
     const r = await render(
       <>
         <AppHeader shop={{ name: 'Import Test', color: 'shopMoss' }} period="Nov 2026" />
@@ -125,7 +125,7 @@ describe.each<'light' | 'dark'>(['light', 'dark'])('UI kit renders — %s', (sch
     const period = nodes.find((n) => n.text === 'Nov 2026')!;
     expect(period.props.numberOfLines).toBeUndefined();
     const overview = nodes.find((n) => n.text === 'Overview')!;
-    expect(overview.props).toMatchObject({ maxFontSizeMultiplier: 1.3, adjustsFontSizeToFit: true, numberOfLines: 1 });
+    expect(overview.props).toMatchObject({ allowFontScaling: false, numberOfLines: 1 });
     expect(labels(r.container.toJSON())).toEqual(expect.arrayContaining(['Shop: Import Test', 'Period: Nov 2026', 'Overview', 'Payouts']));
   });
 

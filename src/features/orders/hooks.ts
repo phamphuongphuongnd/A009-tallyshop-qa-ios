@@ -9,7 +9,7 @@ import { db } from '@/db/client';
 import { getShop } from '@/db/repos/shops';
 import { useLive } from '@/db/useLive';
 import { t } from '@/i18n';
-import { useEngineModel, useShopAndPeriod } from '@/state';
+import { memoForModel, useEngineModel, useShopAndPeriod } from '@/state';
 
 import { deleteOrderWithUndo, getOrderDetail, removeRefundWithUndo } from './orderDetail';
 import {
@@ -25,7 +25,7 @@ import {
   type OrderFormValues,
   type SummaryContext,
 } from './orderForm';
-import { emptyText, orderChips, ordersListView, type OrderFilter } from './ordersList';
+import { buildOrderRows, emptyText, orderChips, ordersListView, type OrderFilter } from './ordersList';
 import { findDuplicateOrder, listingChoices, loadOrderForEdit, saveOrderForm, variationChoices } from './orderSave';
 
 /**
@@ -37,7 +37,9 @@ export function useOrdersList(o: { periodLabel: string; initialFilter?: OrderFil
   const [filter, setFilter] = useState<OrderFilter>(o.initialFilter ?? 'all');
   const [query, setQuery] = useState('');
   const { model, shopIds, sp } = useEngineModel('selected');
-  const view = ordersListView(model, { shopIds, period: sp.period, filter, query, listingId: o.listingId });
+  // B-19: rows built once per (model, shops, period); typing in search or a chip only filters them.
+  const built = memoForModel(model, ['s10', shopIds.join(','), sp.period.from, sp.period.to].join('|'), () => buildOrderRows(model, shopIds, sp.period));
+  const view = ordersListView(model, { shopIds, period: sp.period, filter, query, listingId: o.listingId }, built);
   return {
     filter,
     setFilter,

@@ -31,11 +31,10 @@ name: 03_listings
 - takeScreenshot: ${LANE}_03d_detail_roas
 - scrollUntilVisible:
     element:
-      text: "See all"
+      text: "See all.*"
     timeout: 20000
-    direction: UP
 - takeScreenshot: ${LANE}_03e_detail_orders
-- tapOn: "See all"
+- tapOn: "See all.*"
 - extendedWaitUntil:
     visible: ".*Orders of: Cedar.*"
     timeout: 10000

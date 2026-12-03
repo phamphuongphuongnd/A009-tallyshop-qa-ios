@@ -8,6 +8,7 @@ import { routes } from '@/routes';
 import { font, useTheme, type ThemePreference } from '@/theme';
 import { setThemePreference, useThemePreference } from '@/theme/preference';
 import * as UI from '@/ui';
+import * as Icons from '@/ui/icons';
 import {
   AppHeader,
   AppMark,
@@ -73,8 +74,11 @@ export default function Gallery() {
 const LISTING_STATUS: ChipKind[] = ['profitable', 'belowBreakEven', 'losingMoney', 'noSales', 'noAds', 'losesBeforeAds'];
 const ORDER_STATUS: ChipKind[] = ['offsite', 'refunded', 'estLabel', 'paidOut', 'partlyPaidOut', 'held'];
 const STATES: ButtonState[] = ['default', 'pressed', 'focused', 'disabled', 'loading'];
-/** Every `Icon…` export of the kit (lucide set of the mockup + IconLoss). */
-const GALLERY_ICONS = Object.entries(UI).filter(([k]) => /^Icon[A-Z]/.test(k)) as [string, UI.IconComponent][];
+/**
+ * Every icon of src/ui/icons (lucide set of the mockup + IconLoss). B-31: read from the icons module, not `@/ui` —
+ * `/^Icon/` over the whole kit also matched the IconButton component (needs an `icon` prop) and crashed the gallery.
+ */
+const GALLERY_ICONS = Object.entries(Icons).filter(([k]) => /^Icon[A-Z]/.test(k)) as [string, UI.IconComponent][];
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

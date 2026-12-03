@@ -26,7 +26,9 @@ import {
 
 import { ChipRow, DataBoundary, ScreenFrame } from '../../profit/components/bits';
 import { SwipeRow } from '../../profit/components/SwipeRow';
-import { AddMenu, FAB_SPACE, TabScreenHeader, useSnackbarAboveFab } from '../../shell';
+import { useAfterFrame, usePeriodViewReady } from '@/state';
+
+import { AddMenu, FAB_SPACE, FabClear, TabLoading, TabScreenHeader, useSnackbarAboveFab } from '../../shell';
 import { LISTING_FILTERS, LISTING_SORTS, type ListingFilter, type ListingRow, type ListingSort } from '../../profit/listingTable';
 import { useListingMeta, useListingTable } from '../../profit/useProfit';
 import { listingActions } from '../logic/hooks';
@@ -51,7 +53,13 @@ export default function ListingsScreen() {
   );
 }
 
+/** Perf round 2: header + skeleton on the first frame of a new (shops, period); the numbers one frame later. */
 function Listings() {
+  const { ready, sp } = usePeriodViewReady();
+  return ready ? <ListingsBody /> : <TabLoading sp={sp} cards={3} />;
+}
+
+function ListingsBody() {
   const params = useLocalSearchParams<{ filter?: string }>();
   const routeFilter = params.filter && params.filter in FROM_ROUTE ? FROM_ROUTE[params.filter as RouteFilter] : 'all';
   const [filter, setFilter] = useState<ListingFilter>(routeFilter);
@@ -66,6 +74,8 @@ function Listings() {
   const [sortOpen, setSortOpen] = useState(false);
   const { table, sp } = useListingTable({ filter, sort, query });
   const meta = useListingMeta();
+  // First frame: the rows on screen only; the rest of the list one frame later (render in batches).
+  const allRows = useAfterFrame('s06-rows');
   const { colors, radius } = useTheme();
   useSnackbarAboveFab();
 
@@ -120,31 +130,35 @@ function Listings() {
       {table.empty ? (
         <Content>
           {table.empty === 'noListings' ? (
-            <EmptyState
-              icon={IconListings}
-              title={t('profit:s06.empty.title')}
-              body={t('profit:s06.empty.body')}
-              primary={{ label: t('profit:s06.empty.import'), onPress: () => router.push(routes.importStart({ shopId: sp.shop?.id })) }}
-              secondary={{ label: t('profit:s06.empty.newListing'), onPress: () => router.push(routes.listingNew({ shopId: sp.shop?.id })) }}
-            />
+            <FabClear>
+              <EmptyState
+                icon={IconListings}
+                title={t('profit:s06.empty.title')}
+                body={t('profit:s06.empty.body')}
+                primary={{ label: t('profit:s06.empty.import'), onPress: () => router.push(routes.importStart({ shopId: sp.shop?.id })) }}
+                secondary={{ label: t('profit:s06.empty.newListing'), onPress: () => router.push(routes.listingNew({ shopId: sp.shop?.id })) }}
+              />
+            </FabClear>
           ) : (
-            <EmptyState
-              icon={IconSearch}
-              title={t('profit:s06.nothingHere')}
-              body={table.emptyText ?? undefined}
-              secondary={{
-                label: t('profit:s06.clearFilter'),
-                onPress: () => {
-                  setFilter('all');
-                  setQuery('');
-                },
-              }}
-            />
+            <FabClear>
+              <EmptyState
+                icon={IconSearch}
+                title={t('profit:s06.nothingHere')}
+                body={table.emptyText ?? undefined}
+                secondary={{
+                  label: t('profit:s06.clearFilter'),
+                  onPress: () => {
+                    setFilter('all');
+                    setQuery('');
+                  },
+                }}
+              />
+            </FabClear>
           )}
         </Content>
       ) : (
         <FlashList
-          data={table.rows}
+          data={allRows ? table.rows : table.rows.slice(0, 6)}
           keyExtractor={(r) => r.key}
           // Rows with and without a photo recycle separately (the thumbnail swaps Image ↔ initial).
           getItemType={(r) => (meta.get(Number(r.listingId))?.photoPath ? 'photo' : 'initial')}

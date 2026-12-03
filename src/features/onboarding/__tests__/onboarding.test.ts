@@ -7,6 +7,9 @@ import { readShopSelection } from '@/state/shopAndPeriodStore';
 import {
   appGate,
   firstShopBackLeaves,
+  onboardingLayout,
+  ONBOARDING_TITLE_MAX_SCALE,
+  ONBOARDING_BODY_MAX_SCALE,
   leftFirstShopByBack,
   takeOnboardingStartPage,
   gateRedirect,
@@ -130,5 +133,24 @@ describe('B-10 Back from the first-shop S-02', () => {
     expect(leftFirstShopByBack('first_shop', '/shops/new', '/onboarding')).toBe(false); // its ‹ already did it
     expect(leftFirstShopByBack('first_shop', null, '/')).toBe(false); // app start: the gate sends to S-02
     expect(leftFirstShopByBack('app', '/shops/new', '/')).toBe(false); // first shop saved
+  });
+});
+
+describe('B-100 / B-104 S-01 on a small phone and at the largest text', () => {
+  it('title and subtitle have a text-size cap', () => {
+    // 32 pt display title: at most 48 pt (AX3 made it ~730 pt of wrapped lines on an iPhone SE).
+    expect(ONBOARDING_TITLE_MAX_SCALE).toBe(1.5);
+    expect(ONBOARDING_BODY_MAX_SCALE).toBe(2);
+  });
+
+  it('the decorative illustration goes at very large text and is compact on a short screen', () => {
+    expect(onboardingLayout(1, 0)).toEqual({ illustration: 'full' }); // not measured yet
+    expect(onboardingLayout(1, 640)).toEqual({ illustration: 'full' });
+    expect(onboardingLayout(1, 480)).toEqual({ illustration: 'compact' }); // iPhone SE between Skip and the dots
+    expect(onboardingLayout(1.3, 480)).toEqual({ illustration: 'compact' });
+    expect(onboardingLayout(1.65, 800)).toEqual({ illustration: 'compact' }); // iOS AX1
+    expect(onboardingLayout(2, 800)).toEqual({ illustration: 'compact' }); // Android 200 %: the CSV row stays (A13 fix)
+    expect(onboardingLayout(2.35, 800)).toEqual({ illustration: 'none' }); // iOS AX3
+    expect(onboardingLayout(3.1, 300)).toEqual({ illustration: 'none' }); // AX5
   });
 });

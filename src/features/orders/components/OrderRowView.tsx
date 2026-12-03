@@ -4,7 +4,7 @@ import { t } from '@/i18n';
 import { useTheme } from '@/theme';
 import { Money, StatusChip, Txt, formatMoney, type ChipKind } from '@/ui';
 
-import type { OrderRow } from '../ordersList';
+import { orderChips, type OrderRow } from '../ordersList';
 
 const PAYOUT_CHIP: Record<'paidOut' | 'partly' | 'held', ChipKind> = { paidOut: 'paidOut', partly: 'partlyPaidOut', held: 'held' };
 
@@ -19,6 +19,8 @@ export function OrderRowView({ row, showShop, onPress, first }: { row: OrderRow;
     items,
     t('orders:s10.a11yRevenue', { amount: formatMoney(row.revenueCents) }),
     t('orders:s10.a11yProfit', { amount: formatMoney(row.profitBeforeAdsCents) }),
+    // B-103: the chips on screen (Offsite, Refunded $10.00, est. label, Paid out, Needs unit cost) are read too.
+    ...orderChips(row).map((c) => c.text),
   ]
     .filter(Boolean)
     .join(', ');

@@ -98,6 +98,7 @@
       "title": "Live summary",
       "fixErrors": "Fix the amounts marked in red to see the numbers."
     },
+    "keyboardDone": "Done",
     "save": "Save order",
     "discardTitle": "Discard changes?",
     "keepEditing": "Keep editing",

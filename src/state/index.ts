@@ -4,6 +4,7 @@
  */
 export * from './shopAndPeriod';
 export { readPeriodChoice, readShopSelection, savePeriodChoice, saveShopSelection, readDismissedCards, saveDismissedCards } from './shopAndPeriodStore';
-export { cachedEngineModel, cachedPeriodView, memoForModel, sharedEngineModel } from './engineCache';
+export { cachedEngineModel, cachedListingInPeriod, cachedPeriodView, memoForModel, peekSharedModel, sharedEngineModel } from './engineCache';
+export { useAfterFrame } from './afterFrame';
 export { todayIso } from './today';
-export { ENGINE_TABLES, useEngineModel, useEngineModelFor, useSharedModel, usePeriodView, useShopAndPeriod, type ShopAndPeriod } from './useShopAndPeriod';
+export { ENGINE_TABLES, useEngineModel, useEngineModelFor, useSharedModel, usePeriodView, usePeriodViewReady, useShopAndPeriod, type ShopAndPeriod } from './useShopAndPeriod';

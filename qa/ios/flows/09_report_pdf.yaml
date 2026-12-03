@@ -8,15 +8,17 @@ name: 09_report_pdf
       text: "Reports.*"
     timeout: 15000
 - tapOn: "Reports.*"
+# On iPhone SE "Export" is below the preview: wait for the form instead.
 - extendedWaitUntil:
-    visible: "Export"
+    visible: "Format"
     timeout: 10000
 - takeScreenshot: ${LANE}_09a_reports
 - tapOn: "Year"
-- tapOn: "PDF"
-- extendedWaitUntil:
-    visible: ".*tallyshop-willow-wick-2026\\.pdf.*"
-    timeout: 10000
+- tapOn: "PDF.*"
+- scrollUntilVisible:
+    element:
+      text: ".*tallyshop-willow-wick-2026\\.pdf.*"
+    timeout: 15000
 - takeScreenshot: ${LANE}_09b_year_pdf
 - scrollUntilVisible:
     element:
@@ -33,5 +35,5 @@ name: 09_report_pdf
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_09d_after_share
-- assertVisible: "Export"
+- assertVisible: "Export|Reports"
 - assertNotVisible: ".*Couldn.t create the file.*"

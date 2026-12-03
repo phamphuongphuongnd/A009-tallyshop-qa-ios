@@ -83,7 +83,7 @@ function ReadyGates({ children }: { children: ReactNode }) {
  * S-02, or the navigator popping it to the tabs (`leftFirstShopByBack`). An open dialog / sheet is a Modal and takes
  * Back first.
  */
-function GateRedirect({ gate }: { gate: ReturnType<typeof useAppGate> }) {
+export function GateRedirect({ gate }: { gate: ReturnType<typeof useAppGate> }) {
   const pathname = usePathname();
   const nav = useRootNavigationState();
   const mounted = !!nav?.key;
@@ -92,16 +92,20 @@ function GateRedirect({ gate }: { gate: ReturnType<typeof useAppGate> }) {
     const from = prevPath.current;
     prevPath.current = pathname;
     if (!mounted) return;
-    // Re-read the gate: saving the first shop also leaves /shops/new (→ 'app', not a Back).
-    if (leftFirstShopByBack(gate, from, pathname) && currentAppGate(db) === 'first_shop') {
+    // The gate read NOW, not `gate` (useLive refreshes ~16 ms after a write): Back on S-02 writes onboarded=false and
+    // replaces to /onboarding at once; deciding on the stale 'first_shop' sent S-01 straight back to S-02 and the
+    // first Back looked swallowed (B-10, reproduced in __tests__/firstShopBack.test.tsx). Saving the first shop also
+    // leaves /shops/new → 'app' here, not a Back.
+    const now = currentAppGate(db);
+    if (leftFirstShopByBack(now, from, pathname)) {
       router.replace(leaveFirstShop());
       return;
     }
-    const to = gateRedirect(gate, pathname);
+    const to = gateRedirect(now, pathname);
     if (to) router.replace(to);
   }, [gate, pathname, mounted]);
   useEffect(() => {
-    if (!mounted || !firstShopBackLeaves(gate, pathname)) return;
+    if (!mounted || !firstShopBackLeaves(currentAppGate(db), pathname)) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       router.replace(leaveFirstShop());
       return true;

@@ -34,6 +34,7 @@ import { GUIDE } from '@/features/guide/articles';
 
 import { GuideLink } from '../components/GuideLink';
 import { ListingPicker } from '../components/ListingPicker';
+import { KeyboardDoneBar, useFocusedFieldInView, useKeyboardShown } from '../components/keyboardBar';
 import { LiveSummary } from '../components/LiveSummary';
 import { ShopChoice } from '../components/ShopChoice';
 import { themeShopColor as toShopColor } from '@/features/shell';
@@ -64,6 +65,8 @@ function OrderEditorScreenBody() {
   const [failedCount, setFailedCount] = useState(0);
   const guard = useDiscardGuard(form.dirty && saved === null, t('orders:s11.discardBody'));
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const keyboardUp = useKeyboardShown();
+  const focusInView = useFocusedFieldInView(scroll);
   // Block y positions for "scroll to the first error" (written in onLayout, read on Save).
   const [anchors] = useState(() => new Map<string, number>());
 
@@ -134,12 +137,18 @@ function OrderEditorScreenBody() {
     }
   };
   const errorCount = Object.keys(form.errors).length;
+  const footer = (
+    <Content gap={8}>
+      <LiveSummary summary={form.summary} />
+      <Button label={t('orders:s11.save')} block onPress={save} />
+    </Content>
+  );
 
   return (
     <View style={styles.root}>
       <Header title={t(orderId === undefined ? 'orders:s11.titleNew' : 'orders:s11.title')} onClose={close} />
       <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
+        <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll} onScroll={focusInView.onScroll} scrollEventThrottle={32}>
           <Content gap={14}>
             {failedCount > 0 && errorCount > 0 ? (
               <Card variant="bad">
@@ -281,13 +290,14 @@ function OrderEditorScreenBody() {
               />
             </View>
           </Content>
+          {keyboardUp ? <View style={styles.inlineFooter}>{footer}</View> : null}
         </ScrollView>
-        <View style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-          <Content gap={8}>
-            <LiveSummary summary={form.summary} />
-            <Button label={t('orders:s11.save')} block onPress={save} />
-          </Content>
-        </View>
+        {/* B-102: with the keyboard up the summary + Save scroll with the form; the keyboard gets a Done bar (iOS). */}
+        {keyboardUp ? (
+          <KeyboardDoneBar />
+        ) : (
+          <View style={[styles.footer, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>{footer}</View>
+        )}
       </KeyboardAvoidingView>
       {guard}
     </View>
@@ -452,4 +462,5 @@ const styles = StyleSheet.create({
   varChip: { borderWidth: 1, paddingHorizontal: 12, minHeight: 36, justifyContent: 'center' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   footer: { borderTopWidth: 1, paddingTop: 8, paddingBottom: 8 },
+  inlineFooter: { paddingTop: 20 },
 });

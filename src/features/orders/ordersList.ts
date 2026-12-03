@@ -25,6 +25,8 @@ export interface OrderRow {
   moreItems: number;
   /** Every listing name of the order, for search. */
   listingNames: string[];
+  /** The same names normalised once (search runs on every keystroke). */
+  searchNames: string[];
   listingIds: number[];
   revenueCents: number;
   profitBeforeAdsCents: number;
@@ -64,7 +66,23 @@ export function orderTitle(etsyOrderId: string | null | undefined, date: string)
   return etsyOrderId ? t('orders:s10.rowTitle', { number: etsyOrderId, date: formatDay(date) }) : t('orders:s10.rowTitleNoNumber', { date: formatDay(date) });
 }
 
-function rowOf(model: EngineModel, r: OrderResult, payouts: ReturnType<typeof payoutStatusByOrder>): OrderRow {
+const NUM = '';
+const DAY = '';
+
+/**
+ * `orderTitle` for thousands of rows (B-19): i18next once per template, then plain string replaces — `t()` per row was
+ * ~75 % of building S-10 for a year of 5,000 orders.
+ */
+function titleMaker() {
+  const withNumber = t('orders:s10.rowTitle', { number: NUM, date: DAY });
+  const noNumber = t('orders:s10.rowTitleNoNumber', { date: DAY });
+  return (etsyOrderId: string | null | undefined, date: string) =>
+    etsyOrderId ? withNumber.replace(NUM, etsyOrderId).replace(DAY, formatDay(date)) : noNumber.replace(DAY, formatDay(date));
+}
+
+type TitleOf = ReturnType<typeof titleMaker>;
+
+function rowOf(model: EngineModel, r: OrderResult, payouts: ReturnType<typeof payoutStatusByOrder>, titleOf: TitleOf = orderTitle): OrderRow {
   const names = r.items.map((it) => model.listingById.get(it.listingId)?.name ?? t('orders:s10.unknownListing'));
   const p = payouts.get(r.order.id);
   // "Custom Name Candle · Large 16 oz", "Wax Melt Sampler × 2" (mockup S-10).
@@ -77,10 +95,11 @@ function rowOf(model: EngineModel, r: OrderResult, payouts: ReturnType<typeof pa
     shopName: model.shopById.get(r.shopId)?.name ?? '',
     etsyOrderId: r.order.etsyOrderId ?? null,
     orderDate: r.order.orderDate,
-    title: orderTitle(r.order.etsyOrderId, r.order.orderDate),
+    title: titleOf(r.order.etsyOrderId, r.order.orderDate),
     firstItem,
     moreItems: Math.max(0, names.length - 1),
     listingNames: names,
+    searchNames: names.map(normalizeName),
     listingIds: r.items.map((it) => Number(it.listingId)),
     revenueCents: r.revenue,
     profitBeforeAdsCents: r.profitBeforeAds,
@@ -97,8 +116,9 @@ function rowOf(model: EngineModel, r: OrderResult, payouts: ReturnType<typeof pa
 /** Orders of the shops dated in the period, newest first (same day: higher order number first). */
 export function buildOrderRows(model: EngineModel, shopIds: readonly Id[], period: Period): OrderRow[] {
   const payouts = payoutStatusByOrder(model, shopIds);
+  const titleOf = titleMaker();
   const rows: OrderRow[] = [];
-  for (const id of shopIds) for (const r of sliceByDate(model.ordersByShop.get(id) ?? [], period)) rows.push(rowOf(model, r, payouts));
+  for (const id of shopIds) for (const r of sliceByDate(model.ordersByShop.get(id) ?? [], period)) rows.push(rowOf(model, r, payouts, titleOf));
   // The engine sorts oldest first (date, then order number); reverse that, shops merged.
   const rank = new Map<number, number>();
   for (const id of shopIds) (model.ordersByShop.get(id) ?? []).forEach((r, i) => rank.set(Number(r.order.id), i));
@@ -130,7 +150,7 @@ export function matchesQuery(row: OrderRow, query: string): boolean {
   if (q === '') return true;
   const digits = q.replace(/^#/, '');
   if (/^\d+$/.test(digits) && row.etsyOrderId?.includes(digits)) return true;
-  return row.listingNames.some((n) => normalizeName(n).includes(q));
+  return row.searchNames.some((n) => n.includes(q));
 }
 
 export function filterOrders(rows: readonly OrderRow[], filter: OrderFilter, query: string): OrderRow[] {
@@ -166,11 +186,29 @@ export function emptyText(o: { periodLabel: string; filter: OrderFilter; query: 
   return t('orders:s10.emptyFilter');
 }
 
+/** S-10 list item: a day heading or one order of that day's card (`first` / `last` round the card's corners). */
+export type OrderListItem = { kind: 'day'; key: string; label: string } | { kind: 'order'; key: string; row: OrderRow; first: boolean; last: boolean };
+
+/**
+ * Day groups as one flat list (B-19): FlatList then mounts only the first screenful of orders, not the first 10 days
+ * with every order in them (a busy shop: 10–20 orders a day → 150+ rows built on opening the tab).
+ */
+export function flattenGroups(groups: readonly OrderDayGroup[]): OrderListItem[] {
+  const out: OrderListItem[] = [];
+  for (const g of groups) {
+    out.push({ kind: 'day', key: `d${g.date}`, label: g.label });
+    g.rows.forEach((row, i) => out.push({ kind: 'order', key: `o${row.orderId}`, row, first: i === 0, last: i === g.rows.length - 1 }));
+  }
+  return out;
+}
+
 export interface OrdersListView {
   /** Orders in the period before filter / search (0 → the "No orders in …" empty state with [Import CSV] [Add order]). */
   totalInPeriod: number;
   rows: OrderRow[];
   groups: OrderDayGroup[];
+  /** `groups` flattened for the FlatList. */
+  items: OrderListItem[];
 }
 
 /** Route filter (src/routes.ts) → list filter. */
@@ -182,10 +220,13 @@ export function filterFromRoute(f: string | string[] | undefined): OrderFilter {
 export function ordersListView(
   model: EngineModel,
   o: { shopIds: readonly Id[]; period: Period; filter: OrderFilter; query: string; listingId?: number | null },
+  /** `buildOrderRows(model, shopIds, period)` already built (the screen keeps it per model — B-19). */
+  built?: readonly OrderRow[],
 ): OrdersListView {
-  let all = buildOrderRows(model, o.shopIds, o.period);
+  let all = built ?? buildOrderRows(model, o.shopIds, o.period);
   // S-07 "See all" → the orders of one listing.
   if (o.listingId) all = all.filter((r) => r.listingIds.includes(o.listingId as number));
   const rows = filterOrders(all, o.filter, o.query);
-  return { totalInPeriod: all.length, rows, groups: groupByDay(rows) };
+  const groups = groupByDay(rows);
+  return { totalInPeriod: all.length, rows, groups, items: flattenGroups(groups) };
 }

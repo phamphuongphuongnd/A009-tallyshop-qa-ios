@@ -12,6 +12,7 @@ import type { Shop } from '@/db/types';
 import { useLive, useTablesVersion, type LiveTable } from '@/db/useLive';
 import { previousPeriod, type AllShopsPeriodResult, type EngineModel, type IsoDate, type Period } from '@/engine';
 
+import { useAfterFrame } from './afterFrame';
 import { cachedPeriodView, sharedEngineModel } from './engineCache';
 import { resolvePeriod, resolveShopSelection, sharedThroughMonth, type PeriodChoice, type ResolvedShops, type ShopSelection } from './shopAndPeriod';
 import { readPeriodChoice, readShopSelection, savePeriodChoice, saveShopSelection } from './shopAndPeriodStore';
@@ -88,9 +89,28 @@ export function useEngineModelFor(_shopIds: readonly number[]): { model: EngineM
   return useSharedModel();
 }
 
+/** (throughMonth, shops, period) a period view was already shown for in this run — data version left out on purpose. */
+const shownViews = new Set<string>();
+const viewKey = (sp: ShopAndPeriod) => [sharedThroughMonth(sp.period, sp.today), sp.shopIds.join(','), sp.period.from, sp.period.to].join('|');
+
 /** Model + the period totals of the shop(s) on screen (S-04, S-06, S-15 share one computation). */
 export function usePeriodView(): { model: EngineModel; view: AllShopsPeriodResult; sp: ShopAndPeriod } {
   'use no memo';
   const { model, sp } = useEngineModel('selected');
-  return { model, view: cachedPeriodView(model, sp.shopIds, sp.period), sp };
+  const view = cachedPeriodView(model, sp.shopIds, sp.period);
+  shownViews.add(viewKey(sp));
+  return { model, view, sp };
+}
+
+/**
+ * Perf round 2: false on the first frame of a (shops, period) never shown before in this run — cold start (the model is
+ * built after the first frame instead of before it), a new period or shop — so the screen draws its header + skeleton
+ * first and `usePeriodView()` runs one frame later. A data write (new version) does not show the skeleton again: the
+ * numbers stay on screen and are recomputed as before.
+ */
+export function usePeriodViewReady(): { ready: boolean; sp: ShopAndPeriod } {
+  'use no memo';
+  const sp = useShopAndPeriod();
+  const key = viewKey(sp);
+  return { ready: useAfterFrame(key, shownViews.has(key)), sp };
 }

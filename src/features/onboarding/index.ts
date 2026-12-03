@@ -20,7 +20,17 @@ import {
   type AppGate,
 } from './onboarding';
 
-export { ONBOARDING_PAGES, appGate, onboardingPageText, onboardingReducer, type AppGate, type OnboardingPage } from './onboarding';
+export {
+  ONBOARDING_BODY_MAX_SCALE,
+  ONBOARDING_PAGES,
+  ONBOARDING_TITLE_MAX_SCALE,
+  appGate,
+  onboardingLayout,
+  onboardingPageText,
+  onboardingReducer,
+  type AppGate,
+  type OnboardingPage,
+} from './onboarding';
 
 /** Root layout gate (re-reads when shops or settings change: first shop saved, Delete all data, sample removed). */
 export function useAppGate(): AppGate {

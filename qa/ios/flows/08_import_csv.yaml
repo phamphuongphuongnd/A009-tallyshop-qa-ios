@@ -14,6 +14,12 @@ name: 08_import_csv
     timeout: 10000
 - takeScreenshot: ${LANE}_08a_choose
 - tapOn: "Order Items.*"
+# At All shops the import asks which shop (button disabled until one is picked).
+- runFlow:
+    when:
+      visible: "Which shop\\?"
+    commands:
+      - tapOn: "Willow & Wick"
 - scrollUntilVisible:
     element:
       text: "Choose CSV file"

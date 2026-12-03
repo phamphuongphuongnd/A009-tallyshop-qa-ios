@@ -13,6 +13,13 @@ name: 06_order_refund
     visible: "Add order"
     timeout: 10000
 - tapOn: "Add order"
+- runFlow:
+    when:
+      visible: "Which shop\\?"
+    commands:
+      - tapOn: "Willow & Wick.*"
+      - waitForAnimationToEnd:
+          timeout: 3000
 - extendedWaitUntil:
     visible: "Etsy order number"
     timeout: 10000

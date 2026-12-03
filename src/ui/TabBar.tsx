@@ -5,6 +5,7 @@ import { t } from '@/i18n';
 import { font, useTheme } from '@/theme';
 
 import { IconAds, IconListings, IconOrders, IconOverview, IconPayouts, type IconComponent } from './icons';
+import { tabBarHeight, tabLabelFont, type TabLabelFont } from './tabLabel';
 import { Txt } from './Txt';
 
 /** The five tabs (TabBar.md) in order, with their mockup icons. Route names are app/(tabs) files. */
@@ -26,29 +27,25 @@ export function TabIcon({ icon: Icon, focused, color }: { icon: IconComponent; f
   );
 }
 
-/**
- * B-08: tab labels grow with the phone's text size only up to ×1.3 (11 → 14.3 px) and shrink to fit the tab width
- * (5 tabs on 320 dp), so "Overview / Listings / Orders / Payouts" are never cut to "Overv…". Each tab still has its
- * full name as accessibilityLabel (screen readers, large-text users), and the bar grows with the label.
- */
-export const TAB_LABEL_MAX_SCALE = 1.3;
-
-/** Bar height without the bottom inset: 62 at 100 %, + the label's extra line height up to ×1.3. Pure. */
-export function tabBarHeight(fontScale: number, base: number): number {
-  const s = Math.min(Math.max(fontScale, 1), TAB_LABEL_MAX_SCALE);
-  return Math.round(base + 14 * (s - 1));
+/** Label font for the current window (B-08 / B-30, see ./tabLabel.ts). Tab width ≈ (window − 8) / 5. */
+function useTabLabelFont(): TabLabelFont {
+  const { width, fontScale } = useWindowDimensions();
+  return tabLabelFont(width - 8, fontScale, TABS.map((tab) => tab.label()));
 }
 
-/** Tab label (11/600): capped scale, one line, shrinks to fit instead of "…". */
+/**
+ * Tab label (600): one size for all five, chosen so the longest fits its tab — never "Overv…" / "Overvie". The size
+ * already includes the phone's text scale (capped ×1.3), so OS scaling is off; tabs carry their full name as
+ * accessibilityLabel.
+ */
 export function TabLabel({ color, children }: { color: ColorValue; children: string }) {
+  const f = useTabLabelFont();
   return (
     <Txt
       numberOfLines={1}
-      adjustsFontSizeToFit
-      minimumFontScale={0.7}
-      maxFontSizeMultiplier={TAB_LABEL_MAX_SCALE}
+      allowFontScaling={false}
       importantForAccessibility="no"
-      style={[font(600, 11, 14), styles.label, { color: String(color) }]}
+      style={[font(600, f.fontSize, f.lineHeight), styles.label, { color: String(color) }]}
     >
       {children}
     </Txt>
@@ -58,12 +55,12 @@ export function TabLabel({ color, children }: { color: ColorValue; children: str
 /**
  * Tabs `screenOptions` for the mockup tab bar: `surface`, `border` top line, 62 + bottom inset, labels 11/600 muted /
  * `primary`. `<Tabs screenOptions={useTabBarOptions()}>` and per tab `tabBarIcon: (p) => <TabIcon icon={…} {...p} />`.
- * Labels: `TabLabel` (scale capped at ×1.3, shrink-to-fit); the layout sets `tabBarAccessibilityLabel` per tab.
+ * Labels: `TabLabel` (scale capped at ×1.3, one size that fits the narrowest tab); the layout sets `tabBarAccessibilityLabel` per tab.
  */
 export function useTabBarOptions() {
   const { colors, size } = useTheme();
   const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const label = useTabLabelFont();
   return {
     headerShown: false,
     tabBarActiveTintColor: colors.primary,
@@ -72,7 +69,7 @@ export function useTabBarOptions() {
       backgroundColor: colors.surface,
       borderTopColor: colors.border,
       borderTopWidth: 1,
-      height: tabBarHeight(fontScale, size.tabbarH) + insets.bottom,
+      height: tabBarHeight(label.lineHeight, size.tabbarH) + insets.bottom,
       paddingTop: 6,
       paddingBottom: insets.bottom,
       elevation: 0,
@@ -90,9 +87,9 @@ function renderTabLabel({ color, children }: { color: ColorValue; children: stri
 /** Static tab bar for the gallery (same look as the live one). */
 export function TabBarPreview({ active }: { active: (typeof TABS)[number]['route'] }) {
   const { colors, size } = useTheme();
-  const { fontScale } = useWindowDimensions();
+  const label = useTabLabelFont();
   return (
-    <View style={[styles.bar, { minHeight: tabBarHeight(fontScale, size.tabbarH), backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+    <View style={[styles.bar, { minHeight: tabBarHeight(label.lineHeight, size.tabbarH), backgroundColor: colors.surface, borderTopColor: colors.border }]}>
       {TABS.map((tab) => {
         const on = tab.route === active;
         const c = on ? colors.primary : colors.inkMuted;
@@ -111,5 +108,5 @@ const styles = StyleSheet.create({
   ti: { width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   bar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 6, paddingBottom: 6, paddingHorizontal: 4 },
   tab: { flex: 1, alignItems: 'center', gap: 3, minWidth: 0 },
-  label: { textAlign: 'center', alignSelf: 'stretch', paddingHorizontal: 2 },
+  label: { textAlign: 'center', alignSelf: 'stretch', paddingHorizontal: 2, includeFontPadding: false },
 });

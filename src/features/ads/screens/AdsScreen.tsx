@@ -25,7 +25,9 @@ import {
 
 import { DataBoundary, GuideLink, ScreenFrame } from '../../profit/components/bits';
 import { SwipeRow } from '../../profit/components/SwipeRow';
-import { AddMenu, FAB_SPACE, TabScreenHeader, useSnackbarAboveFab } from '../../shell';
+import { useAfterFrame, usePeriodViewReady } from '@/state';
+
+import { AddMenu, FAB_SPACE, FabClear, TabLoading, TabScreenHeader, useSnackbarAboveFab } from '../../shell';
 import { money } from '../../profit/format';
 import type { AdEntryGroup, AdsListingRow, AdsView } from '../adsView';
 import { useAdsView } from '../useAds';
@@ -73,10 +75,17 @@ function rowSubtitle(r: AdsListingRow): string {
   return `${spent}\n${t('ui:roas.roas')} ${roas(r.roasHundredths)} · ${t('ui:roas.breakEven')} ${roas(r.breakEvenHundredths, t('ui:roas.na'))}`;
 }
 
+/** Perf round 2: header + skeleton on the first frame of a new (shops, period); the numbers one frame later. */
 function Ads() {
+  const { ready, sp } = usePeriodViewReady();
+  return ready ? <AdsBody /> : <TabLoading sp={sp} cards={2} />;
+}
+
+function AdsBody() {
   const { vm, sp, closeHelp, deleteGroup, undoDelete } = useAdsView();
   const { colors, radius } = useTheme();
   useSnackbarAboveFab();
+  const allItems = useAfterFrame('s15-items');
   const newFor = (shopId?: number, from?: string, to?: string) => router.push(routes.adSpendNew({ shopId: shopId ?? sp.shop?.id, from, to }));
 
   const render = (it: Item) => {
@@ -107,13 +116,15 @@ function Ads() {
             ) : null}
             {vm.showHelp ? <ReminderCard icon={IconAds} text={vm.helpText} onDismiss={closeHelp} /> : null}
             {vm.empty ? (
-              <EmptyState
-                icon={IconAds}
-                title={vm.emptyTitle ?? ''}
-                body={t('profit:s15.empty.body')}
-                primary={{ label: t('profit:s15.empty.action'), onPress: () => newFor() }}
-                link={{ label: t('guide:articles.ads-spend.title'), onPress: () => router.push(routes.guideArticle('ads-spend')) }}
-              />
+              <FabClear>
+                <EmptyState
+                  icon={IconAds}
+                  title={vm.emptyTitle ?? ''}
+                  body={t('profit:s15.empty.body')}
+                  primary={{ label: t('profit:s15.empty.action'), onPress: () => newFor() }}
+                  link={{ label: t('guide:articles.ads-spend.title'), onPress: () => router.push(routes.guideArticle('ads-spend')) }}
+                />
+              </FabClear>
             ) : null}
           </Content>
         );
@@ -206,7 +217,8 @@ function Ads() {
     <View style={styles.flex}>
       <TabScreenHeader sp={sp} />
       <FlashList
-        data={adsItems(vm)}
+        // First frame: hero + the first rows; the rest (up to ~1,000 entries) one frame later.
+        data={allItems ? adsItems(vm) : adsItems(vm).slice(0, 6)}
         keyExtractor={itemKey}
         getItemType={(it) => it.type}
         renderItem={({ item }) => render(item)}

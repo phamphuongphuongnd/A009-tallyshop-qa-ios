@@ -32,6 +32,7 @@ name: 02_overview
     element:
       text: ".*98\\.17.*"
     timeout: 15000
+    direction: UP
 - takeScreenshot: ${LANE}_02e_all_shops
 - tapOn: "Settings"
 - extendedWaitUntil:
@@ -47,7 +48,8 @@ name: 02_overview
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_02h_fee_schedule_sbv
-- assertVisible: ".*Second Bloom.*"
+# The fee schedule screen doesn't name the shop: check it opened.
+- assertVisible: "US standard.*"
 # Back to Willow & Wick for the later flows.
 - runFlow: common/launch.yaml
 - tapOn: "Shop: .*"

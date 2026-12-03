@@ -78,6 +78,10 @@ async function render(el: ReactElement, preference: ThemePreference = 'light') {
       </SafeAreaProvider>,
     );
   });
+  // Perf round 2: the numbers / lower sections come one frame after the header + skeleton (`useAfterFrame`).
+  await act(async () => {
+    jest.advanceTimersByTime(50);
+  });
   return root;
 }
 

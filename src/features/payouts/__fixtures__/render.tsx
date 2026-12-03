@@ -15,7 +15,13 @@ export async function unmountAll() {
   });
 }
 
-export async function render(el: ReactElement, preference: ThemePreference = 'light'): Promise<Root> {
+/** Let staged renders (useStagedRender: a frame + a macrotask per stage) finish. */
+export async function settle(root?: Root) {
+  for (let i = 0; i < 6; i++) await act(async () => new Promise((r) => setTimeout(r, 5)));
+  return root;
+}
+
+export async function render(el: ReactElement, preference: ThemePreference = 'light', opts: { settle?: boolean } = {}): Promise<Root> {
   const root = createRoot();
   mounted.push(root);
   await act(async () => {
@@ -25,6 +31,7 @@ export async function render(el: ReactElement, preference: ThemePreference = 'li
       </SafeAreaProvider>,
     );
   });
+  if (opts.settle !== false) await settle();
   return root;
 }
 

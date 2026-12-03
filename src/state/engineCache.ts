@@ -2,7 +2,16 @@
  * One engine model per data version, shared by every screen (each tab calling `useEngineModel()` would otherwise
  * rebuild it — fact rn-perf-android-measure), and one period view per (model, shops, period).
  */
-import { allShopsInPeriod, buildModel, type AllShopsPeriodResult, type EngineData, type EngineModel, type Id, type Period } from '@/engine';
+import {
+  allShopsInPeriod,
+  buildModel,
+  type AllShopsPeriodResult,
+  type EngineData,
+  type EngineModel,
+  type Id,
+  type ListingPeriodResult,
+  type Period,
+} from '@/engine';
 
 /** Small LRU: key → value, newest last. */
 export class LruCache<V> {
@@ -20,6 +29,15 @@ export class LruCache<V> {
     this.map.set(key, v);
     while (this.map.size > this.size) this.map.delete(this.map.keys().next().value as string);
     return v;
+  }
+
+  /** The value without building it (and without refreshing its age). */
+  peek(key: string): V | undefined {
+    return this.map.get(key);
+  }
+
+  entries(): IterableIterator<[string, V]> {
+    return this.map.entries();
   }
 
   clear() {
@@ -84,6 +102,31 @@ export function cachedPeriodView(model: EngineModel, shopIds: readonly Id[], per
     views.set(model, c);
   }
   return c.get(`${shopIds.join(',')}|${period.from}|${period.to}`, () => allShopsInPeriod(model, shopIds, period));
+}
+
+/** The shared model when already built (no load): screens show their skeleton first when this is undefined. */
+export function peekSharedModel(throughMonth: string, dataVersion: string): EngineModel | undefined {
+  return shared.peek(sharedModelKey(throughMonth, dataVersion));
+}
+
+/**
+ * S-07 (perf round 2): one listing's period result without walking the whole shop again — taken from any cached period
+ * view that holds its shop (the Listings / Overview tab just built it), else from that one shop's view (cached, so the
+ * next listing of the shop is instant). Same numbers as `listingInPeriod` (both use the shop's ads + period orders).
+ */
+export function cachedListingInPeriod(model: EngineModel, listingId: Id, period: Period): ListingPeriodResult | undefined {
+  const listing = model.listingById.get(listingId);
+  if (!listing) return undefined;
+  const c = views.get(model);
+  if (c) {
+    const tail = `|${period.from}|${period.to}`;
+    for (const [key, view] of c.entries()) {
+      if (!key.endsWith(tail) || !key.slice(0, -tail.length).split(',').includes(String(listing.shopId))) continue;
+      const hit = view.listings.find((l) => l.listingId === listingId);
+      if (hit) return hit;
+    }
+  }
+  return cachedPeriodView(model, [listing.shopId], period).listings.find((l) => l.listingId === listingId);
 }
 
 /** Tests only. */
