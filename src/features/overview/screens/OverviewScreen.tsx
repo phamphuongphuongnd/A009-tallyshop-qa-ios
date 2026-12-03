@@ -29,12 +29,11 @@ import {
   Txt,
   Waterfall,
   formatPercent,
-  useSnackbarOffset,
   type IconComponent,
 } from '@/ui';
 
 import { DataBoundary, GuideLink, ScreenFrame } from '../../profit/components/bits';
-import { AddMenu, FAB_SPACE, TabScreenHeader, themeShopColor } from '../../shell';
+import { AddMenu, FAB_SPACE, TabScreenHeader, themeShopColor, useSnackbarAboveFab } from '../../shell';
 import { useListingMeta } from '../../profit/useProfit';
 import type { OverviewView, ReminderCard as Reminder, ReminderKind } from '../overview';
 import { useOverview } from '../useOverview';
@@ -77,7 +76,7 @@ function Overview() {
   const { vm, sp, dismiss } = useOverview();
   const meta = useListingMeta();
   const { colors } = useTheme();
-  useSnackbarOffset(FAB_SPACE - 16);
+  useSnackbarAboveFab();
 
   return (
     <View style={styles.flex}>

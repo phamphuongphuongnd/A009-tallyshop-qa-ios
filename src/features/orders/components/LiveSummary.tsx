@@ -7,13 +7,18 @@ import { EstTag, IconChevronDown, Money, Txt, formatMoney } from '@/ui';
 
 import type { OrderSummary } from '../orderForm';
 
+const DASH = '—';
+
 /** S-11 "Tóm tắt sống (dính đáy, thu gọn được)": Revenue · Etsy fees (open: the 4 fees) · Label · Unit cost · Profit · Payout. */
 export function LiveSummary({ summary }: { summary: OrderSummary | null }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(true);
   const [fees, setFees] = useState(false);
   if (!summary) return null;
-  const minus = (c: number) => formatMoney(-c);
+  // B-18: with a wrong amount (discount > price…) every number would be nonsense → "—" and a hint.
+  const bad = summary.invalid;
+  const minus = (c: number) => (bad ? DASH : formatMoney(-c));
+  const plain = (c: number) => (bad ? DASH : formatMoney(c));
   return (
     <View style={styles.wrap}>
       <Pressable
@@ -32,7 +37,12 @@ export function LiveSummary({ summary }: { summary: OrderSummary | null }) {
       </Pressable>
       {open ? (
         <>
-          <Row label={t('orders:s11.summary.revenue')} value={formatMoney(summary.revenueCents)} />
+          {bad ? (
+            <Txt variant="caption" color="loss">
+              {t('orders:s11.summary.fixErrors')}
+            </Txt>
+          ) : null}
+          <Row label={t('orders:s11.summary.revenue')} value={plain(summary.revenueCents)} />
           <Pressable onPress={() => setFees((f) => !f)} accessibilityRole="button" accessibilityState={{ expanded: fees }}>
             <Row label={t('orders:s11.summary.etsyFees')} value={minus(summary.etsyFeesCents)} chevron={fees ? 'up' : 'down'} />
           </Pressable>
@@ -52,15 +62,21 @@ export function LiveSummary({ summary }: { summary: OrderSummary | null }) {
             label={`${t('orders:s11.summary.label')}`}
             est={summary.labelEstimated}
             extra={` · ${t('orders:s11.summary.unitCost')}`}
-            value={`${minus(summary.labelCents)} · ${minus(summary.unitCostCents)}`}
+            value={bad ? DASH : `${minus(summary.labelCents)} · ${minus(summary.unitCostCents)}`}
           />
           <View style={[styles.line, styles.total, { borderTopColor: colors.border }]}>
             <Txt variant="headline" style={styles.grow}>
               {t('orders:s11.summary.profitBeforeAds')}
             </Txt>
-            <Money cents={summary.profitBeforeAdsCents} tone="profit" size="net" />
+            {bad ? (
+              <Txt variant="headline" tabular>
+                {DASH}
+              </Txt>
+            ) : (
+              <Money cents={summary.profitBeforeAdsCents} tone="profit" size="net" />
+            )}
           </View>
-          <Row muted label={t('orders:s11.summary.estimatedPayout')} value={formatMoney(summary.estimatedPayoutCents)} />
+          <Row muted label={t('orders:s11.summary.estimatedPayout')} value={plain(summary.estimatedPayoutCents)} />
         </>
       ) : null}
     </View>

@@ -362,7 +362,13 @@ export interface OrderSummary {
   estimatedPayoutCents: number;
   /** Placeholder of the label field: "est. $7.40" (largest default label of the chosen listings). */
   labelPlaceholder: string;
+  /** An amount is wrong (discount > price, "12..5"…): the numbers would mean nothing → the summary shows "—" (B-18). */
+  invalid: boolean;
 }
+
+/** Errors that make the summary's numbers meaningless: any amount of the order or of an item. */
+const AMOUNT_ERROR = /^(shipping|shippingDiscount|coupon|giftWrap|salesTax|labelCost|items\.[^.]+\.(unitPrice|itemDiscount|qty))$/;
+export const hasAmountError = (errors: OrderFormErrors | undefined) => Object.keys(errors ?? {}).some((k) => AMOUNT_ERROR.test(k));
 
 export interface SummaryContext {
   today: string;
@@ -376,7 +382,7 @@ export interface SummaryContext {
  * Sticky summary at the bottom of S-11: the order as typed so far, through the engine (§3.3). Rows still being typed
  * count with what is valid; invalid amounts count as 0. Null until a shop is chosen.
  */
-export function orderFormSummary(model: EngineModel, v: OrderFormValues, ctx: SummaryContext): OrderSummary | null {
+export function orderFormSummary(model: EngineModel, v: OrderFormValues, ctx: SummaryContext, errors?: OrderFormErrors): OrderSummary | null {
   if (v.shopId === null) return null;
   const shop = model.shopById.get(v.shopId);
   const input = toOrderInput(
@@ -429,5 +435,6 @@ export function orderFormSummary(model: EngineModel, v: OrderFormValues, ctx: Su
     profitBeforeAdsCents: r.profitBeforeAds,
     estimatedPayoutCents: r.estimatedPayout,
     labelPlaceholder: t('orders:s11.fields.labelPlaceholder', { amount: formatUsd(est) }),
+    invalid: hasAmountError(errors) || r.revenue < 0,
   };
 }

@@ -3,14 +3,17 @@
  * Native parts (files, picker, share sheet, folder) come in through `AppFileIO` / native.ts so Jest runs all of it.
  * Never logs data or file contents.
  */
-import { TABLE_NAMES, countDump, dumpAll, replaceAllData, type DataDump } from '@/db/repos/data';
+import { TABLE_NAMES, countDump, dumpAll, type DataDump } from '@/db/repos/data';
 import { getSettings, updateSettings } from '@/db/repos/settings';
+import { settings as settingsTable } from '@/db/schema';
 import type { AppDb } from '@/db/types';
 import { FILE_ROOTS } from '@/files/paths';
 
+import { bulkCrypto } from './bulkCrypto';
+import { bulkReplaceAllData, rawOf, type RawSqlite } from './bulkRestore';
 import { DEVICE_KEYS, deviceRows, getDeviceValue, isDeviceRow, setDeviceValue } from './deviceStore';
-import { BackupError, keyForFile, keyFromJson, keyToJson, newBackupKey, open, seal, type BackupKey, type Rng } from './format';
-import { pack, unpack, type Manifest } from './pack';
+import { BackupError, keyForFile, keyFromJson, keyToJson, newBackupKey, openAsync, seal, type BackupKey, type Rng } from './format';
+import { pack, unpackAsync, type Manifest } from './pack';
 
 /** The app's own files (relative to the document directory). */
 export interface AppFileIO {
@@ -36,6 +39,11 @@ export interface BackupDeps {
    * data (A008 B-120 family, as Delete all).
    */
   tablesChanged?: (tables: readonly string[]) => void;
+  /**
+   * Connection for the restore's bulk write (B-13). The phone opens a second connection without the change listener
+   * (one JS event per row on the main one); closed after. Default: the app database's own connection.
+   */
+  openRestoreDb?: () => RawSqlite;
 }
 
 export type BackupStep = 'deriving' | 'packing' | 'encrypting' | 'reading' | 'checking' | 'restoring';
@@ -147,20 +155,26 @@ export interface OpenedBackup {
  * newer_version · wrong_password · corrupt.
  */
 export async function openBackup(file: Uint8Array, password: string, onStep?: OnStep): Promise<OpenedBackup> {
+  // Each step reports itself and lets the screen draw it before the work starts (B-17).
   onStep?.('deriving');
+  await uiTick();
   const key = await keyForFile(file, password);
+  onStep?.('reading');
+  await uiTick();
+  const crypto = bulkCrypto();
+  const zip = await openAsync(file, key, crypto.decrypt);
   onStep?.('checking');
-  const zip = open(file, key);
-  const { manifest, dump, files } = unpack(zip);
+  await uiTick();
+  const { manifest, dump, files } = await unpackAsync(zip, crypto.inflate);
   return { manifest, dump, files, key, counts: countDump(dump), createdAt: manifest.createdAt, bytes: file.length };
 }
 
 /**
- * "Replace": files to a staging folder, then all rows in one transaction (1C `replaceAllData`), then the staged
+ * "Replace": files to a staging folder, then all rows in one transaction (`bulkReplaceAllData`, B-13), then the staged
  * folders swap in. This phone's own settings (lock, folder, onboarding, device.*) are kept; the backup password
  * that opened the file becomes this phone's backup password.
  */
-export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onStep?: OnStep): Promise<void> {
+export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onStep?: OnStep, onProgress?: (fraction: number) => void): Promise<void> {
   const { db, io } = deps;
   onStep?.('restoring');
   await io.deleteDir(RESTORE_STAGING);
@@ -171,7 +185,8 @@ export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onSt
     throw e;
   }
 
-  const current = dumpAll(db).settings.filter((r) => isDeviceRow(r.key));
+  // Only the settings rows (B-17: reading every table of a big current database here cost seconds on the A13).
+  const current = db.select().from(settingsTable).all().filter((r) => isDeviceRow(r.key));
   const keep = new Map(current.map((r) => [r.key, r.value]));
   for (const r of deviceRows(db)) keep.set(r.key, r.value);
   keep.set(DEVICE_KEYS.backupKey, keyToJson(opened.key));
@@ -182,7 +197,12 @@ export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onSt
   const merged: DataDump = { ...opened.dump, settings: [...fromFile, ...[...keep].map(([key, value]) => ({ key, value }))] };
 
   try {
-    replaceAllData(db, merged);
+    const raw = openRestoreConnection(deps);
+    try {
+      await bulkReplaceAllData(raw, merged, onProgress);
+    } finally {
+      raw.close?.();
+    }
   } catch (e) {
     await io.deleteDir(RESTORE_STAGING);
     throw e;
@@ -198,6 +218,21 @@ export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onSt
     deps.tablesChanged?.(TABLE_NAMES);
   }
 }
+
+/** The restore's own connection when the phone gives one (falls back to the app's connection if it can't open). */
+function openRestoreConnection(deps: BackupDeps): RawSqlite {
+  if (deps.openRestoreDb) {
+    try {
+      return deps.openRestoreDb();
+    } catch {
+      // Fall through: the main connection works too (one change event per row).
+    }
+  }
+  return rawOf(deps.db);
+}
+
+/** One macrotask: lets React draw the new step label before a long synchronous step. */
+const uiTick = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /** Last backup line for S-23, or null ("No backup yet"). */
 export function lastBackupInfo(db: AppDb): { at: string; bytes: number | null } | null {

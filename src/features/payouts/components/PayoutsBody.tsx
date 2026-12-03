@@ -27,7 +27,7 @@ import {
   Txt,
 } from '@/ui';
 
-import type { AllShopsPayoutsView, DepositRow, NotPaidOutRow, PayoutLine, PayoutsView, ShopPayoutsView } from '../payoutsView';
+import { PAGE_MORE, type AllShopsPayoutsView, type DepositRow, type NotPaidOutRow, type PayoutLine, type PayoutsView, type ShopPayoutsView } from '../payoutsView';
 
 export interface PayoutsBodyProps {
   view: PayoutsView;
@@ -38,6 +38,9 @@ export interface PayoutsBodyProps {
   onDeleteDeposit?: (row: DepositRow) => void;
   onAddDeposit?: () => void;
   onImportDeposits?: () => void;
+  /** "Show N more" under a long list (B-11: only the first rows are built). */
+  onShowMoreOrders?: () => void;
+  onShowMoreDeposits?: () => void;
   onShopPress?: (shopId: Id) => void;
   /** Empty state "Change start date" (S-02 Track payouts from). */
   onChangeStart?: () => void;
@@ -94,7 +97,17 @@ function LineValue({ line }: { line: PayoutLine }) {
   return <Txt style={[font(400, 14.5, 20), { color, fontVariant: ['tabular-nums'] }]}>{line.text}</Txt>;
 }
 
-function ShopBody({ view, onOrderPress, onDepositPress, onDeleteDeposit, onAddDeposit, onImportDeposits, guide }: PayoutsBodyProps & { view: ShopPayoutsView }) {
+function ShopBody({
+  view,
+  onOrderPress,
+  onDepositPress,
+  onDeleteDeposit,
+  onAddDeposit,
+  onImportDeposits,
+  onShowMoreOrders,
+  onShowMoreDeposits,
+  guide,
+}: PayoutsBodyProps & { view: ShopPayoutsView }) {
   return (
     <>
       <Card>
@@ -120,6 +133,7 @@ function ShopBody({ view, onOrderPress, onDepositPress, onDeleteDeposit, onAddDe
               <OrderRow key={String(o.orderId)} row={o} onPress={onOrderPress ? () => onOrderPress(o.orderId) : undefined} />
             ))}
           </ListGroup>
+          <ShowMore shown={view.notPaidOut.length} total={view.notPaidOutCount} onPress={onShowMoreOrders} />
         </>
       ) : null}
 
@@ -130,7 +144,7 @@ function ShopBody({ view, onOrderPress, onDepositPress, onDeleteDeposit, onAddDe
             <SwipeRow key={String(d.id)} actionLabel={t('payouts:s17.deleteDeposit')} destructive onAction={() => onDeleteDeposit?.(d)}>
               <ListRow
                 title={d.dateLabel}
-                subtitle={d.counted ? d.subtitle || undefined : [d.subtitle, t('payouts:s17.beforeTrackFrom', { date: d.dateLabel })].filter(Boolean).join(' · ')}
+                subtitle={d.subtitle || undefined}
                 value={d.amountText}
                 onPress={onDepositPress ? () => onDepositPress(d) : undefined}
                 accessibilityLabel={t('payouts:s17.depositA11y', { date: d.dateLabel, amount: d.amountText })}
@@ -139,11 +153,18 @@ function ShopBody({ view, onOrderPress, onDepositPress, onDeleteDeposit, onAddDe
           ))}
         </ListGroup>
       ) : null}
+      <ShowMore shown={view.deposits.length} total={view.depositsCount} onPress={onShowMoreDeposits} />
       <Button label={t('payouts:s17.importDeposits')} variant="secondary" icon={IconImport} onPress={onImportDeposits} />
 
       <ReserveNote text={view.reserveNote} guide={guide} />
     </>
   );
+}
+
+/** "Show 50 more" (or fewer at the end) while part of a list is not built yet. */
+function ShowMore({ shown, total, onPress }: { shown: number; total: number; onPress?: () => void }) {
+  if (shown >= total || !onPress) return null;
+  return <TextButton label={t('payouts:s17.showMore', { count: Math.min(PAGE_MORE, total - shown), total })} onPress={onPress} />;
 }
 
 function OrderRow({ row, onPress }: { row: NotPaidOutRow; onPress?: () => void }) {

@@ -12,8 +12,8 @@ import type { Shop } from '@/db/types';
 import { useLive, useTablesVersion, type LiveTable } from '@/db/useLive';
 import { previousPeriod, type AllShopsPeriodResult, type EngineModel, type IsoDate, type Period } from '@/engine';
 
-import { cachedEngineModel, cachedPeriodView } from './engineCache';
-import { resolvePeriod, resolveShopSelection, throughMonthFor, type PeriodChoice, type ResolvedShops, type ShopSelection } from './shopAndPeriod';
+import { cachedPeriodView, sharedEngineModel } from './engineCache';
+import { resolvePeriod, resolveShopSelection, sharedThroughMonth, type PeriodChoice, type ResolvedShops, type ShopSelection } from './shopAndPeriod';
 import { readPeriodChoice, readShopSelection, savePeriodChoice, saveShopSelection } from './shopAndPeriodStore';
 import { todayIso } from './today';
 
@@ -60,31 +60,32 @@ export function useShopAndPeriod(): ShopAndPeriod {
 }
 
 /**
- * Engine model for the shop(s) on screen (`'selected'`), or for every shop (`'all'`, e.g. S-03 per-shop totals).
- * Built once per data version and shared by all screens.
+ * The shared engine model (every shop, one per data version — B-14 / B-15). `throughMonth` only when a screen needs
+ * repeating overheads expanded beyond December of this year (a report of next year).
  */
-export function useEngineModel(scope: 'selected' | 'all' = 'selected'): { model: EngineModel; shopIds: number[]; sp: ShopAndPeriod } {
+export function useSharedModel(opts: { throughMonth?: string } = {}): { model: EngineModel; sp: ShopAndPeriod } {
   'use no memo';
   const sp = useShopAndPeriod();
   const version = useTablesVersion(ENGINE_TABLES);
-  const shopIds = scope === 'all' ? sp.shops.map((s) => s.id) : sp.shopIds;
-  const throughMonth = throughMonthFor(sp.period, sp.today);
-  const model = cachedEngineModel(shopIds, throughMonth, version, () => loadEngineData(db, { shopIds, throughMonth }));
-  return { model, shopIds, sp };
+  const throughMonth = sharedThroughMonth(sp.period, sp.today, opts.throughMonth);
+  const model = sharedEngineModel(throughMonth, version, () => loadEngineData(db, { throughMonth }));
+  return { model, sp };
 }
 
 /**
- * Engine model for given shops (S-07 opened for a listing of another shop, S-16 for the entry's shop). Same cache:
- * when the ids equal the selection it is the very same model.
+ * Shared model + the shop ids a screen shows: the shop(s) on screen (`'selected'`), or every shop (`'all'`, e.g. S-03
+ * per-shop totals, an order of any shop). Same model either way.
  */
-export function useEngineModelFor(shopIds: readonly number[]): { model: EngineModel; sp: ShopAndPeriod } {
+export function useEngineModel(scope: 'selected' | 'all' = 'selected'): { model: EngineModel; shopIds: number[]; sp: ShopAndPeriod } {
   'use no memo';
-  const sp = useShopAndPeriod();
-  const version = useTablesVersion(ENGINE_TABLES);
-  const throughMonth = throughMonthFor(sp.period, sp.today);
-  const ids = [...shopIds];
-  const model = cachedEngineModel(ids, throughMonth, version, () => loadEngineData(db, { shopIds: ids, throughMonth }));
-  return { model, sp };
+  const { model, sp } = useSharedModel();
+  return { model, shopIds: scope === 'all' ? sp.shops.map((s) => s.id) : sp.shopIds, sp };
+}
+
+/** Kept for S-07 / S-16 (a listing or entry of any shop): the same shared model; `shopIds` unused. */
+export function useEngineModelFor(_shopIds: readonly number[]): { model: EngineModel; sp: ShopAndPeriod } {
+  'use no memo';
+  return useSharedModel();
 }
 
 /** Model + the period totals of the shop(s) on screen (S-04, S-06, S-15 share one computation). */

@@ -42,6 +42,9 @@ export default function OnboardingScreen() {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onSwipe}
+        // Back from the first-shop S-02 opens on page 3: be there before the first frame (B-10).
+        contentOffset={{ x: flow.page * pageWidth, y: 0 }}
+        onContentSizeChange={() => pager.current?.scrollTo({ x: flow.page * pageWidth, animated: false })}
         style={[styles.pager, { width: pageWidth }]}
       >
         {([0, 1, 2] as const).map((p) => (

@@ -3,14 +3,14 @@ import { useEffect, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { formatPeriod } from '@/features/period/format';
-import { AddMenu, FAB_SPACE, TabScreenHeader } from '@/features/shell';
+import { AddMenu, FAB_SPACE, TabScreenHeader, useSnackbarAboveFab } from '@/features/shell';
 import { DataBoundary, ScreenFrame } from '@/features/profit/components/bits';
 import { t } from '@/i18n';
 import { parseId, routes } from '@/routes';
 import { router } from '@/services/router';
 import { useShopAndPeriod } from '@/state';
 import { useTheme } from '@/theme';
-import { Content, EmptyState, IconButton, IconClose, IconImport, IconOrders, IconSearch, Overline, Txt, useSnackbarOffset } from '@/ui';
+import { Content, EmptyState, IconButton, IconClose, IconImport, IconOrders, IconSearch, Overline, Txt } from '@/ui';
 
 import { OrderRowView } from '../components/OrderRowView';
 import { useOrdersList } from '../hooks';
@@ -46,7 +46,7 @@ function OrdersScreenBody() {
     if (params.filter) setFilter(filterFromRoute(params.filter));
   }, [params.filter, setFilter]);
   // Snackbars ("Order deleted." Undo) sit above the "+" button (A006 B-27).
-  useSnackbarOffset(FAB_SPACE - 16);
+  useSnackbarAboveFab();
   const { colors } = useTheme();
   const openImport = () => router.push(routes.importStart({ shopId: list.addShopId ?? undefined }));
   const openAdd = () => router.push(routes.orderNew({ shopId: list.addShopId ?? undefined }));

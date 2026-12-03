@@ -117,6 +117,51 @@ export interface ReportView {
   fileBase: string;
 }
 
+/** B-13: a listing table longer than this shows the top TOP_LISTINGS by revenue + one "Other listings (n)" row. */
+export const LISTINGS_CAP = 30;
+export const TOP_LISTINGS = 25;
+
+export interface ListingTable {
+  rows: ReportListingRow[];
+  /** Sum of the listings left out (null when every listing is shown). */
+  other: (ReportListingRow & { count: number }) | null;
+}
+
+/**
+ * Rows for the PDF "By listing" table and the screen preview: every listing when there are few (view order), else the
+ * top TOP_LISTINGS by revenue (shop-level ads rows always kept) and one summed "Other listings (n)" row. The CSV keeps
+ * every order item.
+ */
+export function listingTable(view: Pick<ReportView, 'listings'>, cap = LISTINGS_CAP, top = TOP_LISTINGS): ListingTable {
+  const all = view.listings;
+  if (all.length <= cap) return { rows: all, other: null };
+  const listings = all.filter((l) => l.kind === 'listing');
+  const keep = new Set([...listings].sort((a, b) => b.revenue - a.revenue || b.net - a.net).slice(0, top));
+  const rows = all.filter((l) => l.kind !== 'listing' || keep.has(l));
+  const rest = listings.filter((l) => !keep.has(l));
+  const sum = (f: (l: ReportListingRow) => number) => rest.reduce((s, l) => s + f(l), 0);
+  return {
+    rows,
+    other: {
+      kind: 'listing',
+      listingId: null,
+      shopId: '',
+      shopName: '',
+      name: t('payouts:s21.otherListings', { count: rest.length }),
+      units: sum((l) => l.units),
+      revenue: sum((l) => l.revenue),
+      etsyFees: sum((l) => l.etsyFees),
+      labels: sum((l) => l.labels),
+      unitCosts: sum((l) => l.unitCosts),
+      refunds: sum((l) => l.refunds),
+      profitBeforeAds: sum((l) => l.profitBeforeAds),
+      adSpend: sum((l) => l.adSpend),
+      net: sum((l) => l.net),
+      count: rest.length,
+    },
+  };
+}
+
 /** "Willow & Wick" → "willow-wick"; "Café Ré" → "cafe-re"; nothing left → "shop". */
 export function shopSlug(name: string): string {
   const s = name

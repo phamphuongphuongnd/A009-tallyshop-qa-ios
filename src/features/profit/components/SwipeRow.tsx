@@ -16,6 +16,7 @@ export function SwipeRow({
   onAction,
   destructive,
   radius,
+  background,
   children,
 }: {
   actionLabel: string;
@@ -23,10 +24,13 @@ export function SwipeRow({
   destructive?: boolean;
   /** Corner radius of the row (the action panel follows it). */
   radius?: number;
+  /** Row background while it slides (default `surface`, like cards and list groups). */
+  background?: string;
   children: ReactNode;
 }) {
   const { colors } = useTheme();
   const [x] = useState(() => new Animated.Value(0));
+  const [panelOpacity] = useState(() => x.interpolate({ inputRange: [-ACTION_W, -2, 0], outputRange: [1, 1, 0], extrapolate: 'clamp' }));
   const openRef = useRef(false);
 
   const snap = (to: number) => {
@@ -64,14 +68,22 @@ export function SwipeRow({
         if (e.nativeEvent.actionName === 'swipeAction') onAction();
       }}
     >
-      <View style={[StyleSheet.absoluteFill, styles.under, { backgroundColor: destructive ? colors.loss : colors.surface2, borderRadius: radius }]}>
+      {/* The action panel is invisible at rest (B-01: it showed through rows with a transparent background). */}
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          styles.under,
+          { backgroundColor: destructive ? colors.loss : colors.surface2, borderRadius: radius, opacity: panelOpacity },
+        ]}
+      >
         <Pressable onPress={run} accessibilityRole="button" accessibilityLabel={actionLabel} style={styles.action}>
           <Txt style={[font(600, 14, 18), { color: destructive ? colors.onPrimary : colors.ink }]} numberOfLines={1}>
             {actionLabel}
           </Txt>
         </Pressable>
-      </View>
-      <Animated.View style={{ transform: [{ translateX: x }] }} {...pan.panHandlers}>
+      </Animated.View>
+      {/* Solid row background (rows inside are often transparent ListRows). */}
+      <Animated.View style={{ transform: [{ translateX: x }], backgroundColor: background ?? colors.surface, borderRadius: radius }} {...pan.panHandlers}>
         {children}
       </Animated.View>
     </View>

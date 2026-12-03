@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte, ne } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, ne, sql, type Placeholder } from 'drizzle-orm';
 
 import { imports, orderItems, orders, refunds, type ImportError } from '../schema';
 import { RepoError, type AppDb, type Order, type OrderItem, type Refund } from '../types';
@@ -255,36 +255,29 @@ const itemKey = (it: { listingId: number; variationId?: number | null; qty: numb
   `${it.listingId}/${it.variationId ?? ''}/${it.qty}/${it.unitPriceCents}/${it.itemDiscountCents ?? 0}`;
 const sameItems = (a: OrderItemInput[], b: OrderItem[]) => a.map(itemKey).sort().join('|') === b.map(itemKey).sort().join('|');
 
-/** Upsert by (shop, Etsy order id), respecting the seller's edits. Use inside `importOrdersCsv` (one transaction). */
-export function upsertOrderFromCsv(db: AppDb, shopId: number, input: CsvOrderInput, importedAt: string): { result: CsvUpsertResult; orderId: number | null } {
-  const existing = findOrderByEtsyId(db, shopId, input.etsyOrderId);
-  if (!existing) {
-    if (!input.items?.length) return { result: 'not_found', orderId: null };
-    const order = createOrder(
-      db,
-      {
-        shopId,
-        etsyOrderId: input.etsyOrderId,
-        orderDate: input.orderDate,
-        items: input.items,
-        ...Object.fromEntries(SCALARS.filter((k) => input[k] !== undefined).map((k) => [k, input[k]])),
-        source: 'csv',
-        importedAt,
-      },
-      input.refund ? { ...input.refund, full: false } : null,
-    );
-    return { result: 'created', orderId: order.id };
-  }
-  if (existing.editedByUser) return { result: 'kept_edits', orderId: existing.id };
+/** Order Items rows carry the coupon as each item's "Discount Amount": when the file brings the items, an order-level
+ * coupon (typed by hand, or the sample shop's) would take the same discount off twice (B-02) → it becomes the file's (0). */
+const csvCoupon = (csv: CsvOrderInput): CsvOrderInput => (csv.items?.length && csv.couponCents === undefined ? { ...csv, couponCents: 0 } : csv);
 
+const csvOrderFields = (shopId: number, input: CsvOrderInput, importedAt: string): OrderInput => ({
+  shopId,
+  etsyOrderId: input.etsyOrderId,
+  orderDate: input.orderDate,
+  items: input.items ?? [],
+  ...Object.fromEntries(SCALARS.filter((k) => input[k] !== undefined).map((k) => [k, input[k]])),
+  source: 'csv',
+  importedAt,
+});
+
+/** An order already in Tallyshop (its items and refund given): what the file changes, written in one savepoint. */
+function upsertExisting(db: AppDb, existing: Order, items: OrderItem[], refund: Refund | undefined, input: CsvOrderInput, importedAt: string): CsvUpsertResult {
+  if (existing.editedByUser) return 'kept_edits';
   const patch: Partial<Order> = {};
   for (const k of SCALARS) if (input[k] !== undefined && input[k] !== existing[k]) (patch as Record<string, unknown>)[k] = input[k];
-  const items = db.select().from(orderItems).where(eq(orderItems.orderId, existing.id)).all();
   const newItems = input.items?.length && !sameItems(input.items, items) ? input.items : null;
-  const refund = db.select().from(refunds).where(eq(refunds.orderId, existing.id)).get();
   // A full refund the seller entered wins over the CSV's adjusted total.
   const newRefund = input.refund && !refund?.full && refund?.amountCents !== input.refund.amountCents ? input.refund : null;
-  if (Object.keys(patch).length === 0 && !newItems && !newRefund) return { result: 'skipped', orderId: existing.id };
+  if (Object.keys(patch).length === 0 && !newItems && !newRefund) return 'skipped';
 
   db.transaction((tx) => {
     tx.update(orders)
@@ -297,7 +290,21 @@ export function upsertOrderFromCsv(db: AppDb, shopId: number, input: CsvOrderInp
     }
     if (newRefund) setRefund(tx, existing.id, { ...newRefund, full: false, returnLabelCents: refund?.returnLabelCents, returnLabelOnEtsy: refund?.returnLabelOnEtsy });
   });
-  return { result: 'updated', orderId: existing.id };
+  return 'updated';
+}
+
+/** Upsert by (shop, Etsy order id), respecting the seller's edits. Use inside `importOrdersCsv` (one transaction). */
+export function upsertOrderFromCsv(db: AppDb, shopId: number, csv: CsvOrderInput, importedAt: string): { result: CsvUpsertResult; orderId: number | null } {
+  const input = csvCoupon(csv);
+  const existing = findOrderByEtsyId(db, shopId, input.etsyOrderId);
+  if (!existing) {
+    if (!input.items?.length) return { result: 'not_found', orderId: null };
+    const order = createOrder(db, csvOrderFields(shopId, input, importedAt), input.refund ? { ...input.refund, full: false } : null);
+    return { result: 'created', orderId: order.id };
+  }
+  const items = db.select().from(orderItems).where(eq(orderItems.orderId, existing.id)).all();
+  const refund = db.select().from(refunds).where(eq(refunds.orderId, existing.id)).get();
+  return { result: upsertExisting(db, existing, items, refund, input, importedAt), orderId: existing.id };
 }
 
 export interface CsvImportSummary {
@@ -310,8 +317,52 @@ export interface CsvImportSummary {
 }
 
 /**
+ * New CSV orders through prepared INSERTs (built once, run per row): drizzle builds no SQL per order, and on the phone
+ * each row is one native call with its values — no SQL text to parse again.
+ */
+function csvInserter(tx: AppDb) {
+  const ph = <K extends string>(...names: K[]) => {
+    const values = {} as Record<K, Placeholder>;
+    for (const n of names) values[n] = sql.placeholder(n);
+    return values;
+  };
+  const order = tx
+    .insert(orders)
+    .values(
+      ph('shopId', 'etsyOrderId', 'orderDate', 'shippingCents', 'shippingDiscountCents', 'couponCents', 'giftWrapCents', 'salesTaxCents', 'procFeeActualCents', 'source', 'importedAt'),
+    )
+    .returning({ id: orders.id })
+    .prepare();
+  const item = tx.insert(orderItems).values(ph('orderId', 'listingId', 'variationId', 'qty', 'unitPriceCents', 'itemDiscountCents', 'etsyTransactionId')).prepare();
+  const refund = tx.insert(refunds).values(ph('orderId', 'refundDate', 'full', 'amountCents', 'restockable', 'returnLabelCents', 'returnLabelOnEtsy')).prepare();
+  return (shopId: number, input: CsvOrderInput, importedAt: string) => {
+    const { id } = order.get({
+      shopId,
+      etsyOrderId: input.etsyOrderId,
+      orderDate: input.orderDate,
+      shippingCents: input.shippingCents ?? 0,
+      shippingDiscountCents: input.shippingDiscountCents ?? 0,
+      couponCents: input.couponCents ?? 0,
+      giftWrapCents: input.giftWrapCents ?? 0,
+      salesTaxCents: input.salesTaxCents ?? 0,
+      procFeeActualCents: input.procFeeActualCents ?? null,
+      source: 'csv',
+      importedAt,
+    })!;
+    for (const it of input.items ?? []) item.run(itemRow(id, it));
+    if (input.refund) {
+      const r = refundRow(id, { ...input.refund, full: false });
+      refund.run({ ...r, full: r.full ? 1 : 0, restockable: r.restockable ? 1 : 0, returnLabelOnEtsy: r.returnLabelOnEtsy ? 1 : 0 });
+    }
+  };
+}
+
+/**
  * S-14 "Import": every order of one file + the imports log row, in one transaction (a failure leaves nothing half
  * imported). `errors` are the rows the reader couldn't use (S-14b "1 row can't be read").
+ *
+ * Speed (5,000-row files on an A13): the shop's orders, items and refunds are read once (no query per row to find
+ * duplicates); new orders go through prepared INSERTs. 850 new orders: 43 statements prepared instead of ~5,500.
  */
 export function importOrdersCsv(
   db: AppDb,
@@ -319,14 +370,42 @@ export function importOrdersCsv(
 ): CsvImportSummary {
   return db.transaction((tx) => {
     const s = { created: 0, skipped: 0, updated: 0, keptEdits: 0, notFound: 0 };
-    for (const ord of o.orders) {
-      const { result } = upsertOrderFromCsv(tx, o.shopId, ord, o.at);
-      if (result === 'created') s.created++;
-      else if (result === 'updated') s.updated++;
-      else if (result === 'kept_edits') s.keptEdits++;
-      else if (result === 'not_found') s.notFound++;
-      else s.skipped++;
+    const shopOrders = tx.select().from(orders).where(eq(orders.shopId, o.shopId)).all();
+    const byNumber = new Map<string, Order>();
+    for (const ord of shopOrders) if (ord.etsyOrderId) byNumber.set(ord.etsyOrderId, ord);
+    const shopOrderIds = tx.select({ id: orders.id }).from(orders).where(eq(orders.shopId, o.shopId));
+    const itemsOf = new Map<number, OrderItem[]>();
+    for (const it of tx.select().from(orderItems).where(inArray(orderItems.orderId, shopOrderIds)).all()) {
+      const list = itemsOf.get(it.orderId);
+      if (list) list.push(it);
+      else itemsOf.set(it.orderId, [it]);
     }
+    const refundOf = new Map(tx.select().from(refunds).where(inArray(refunds.orderId, shopOrderIds)).all().map((r) => [r.orderId, r] as const));
+
+    const fresh: CsvOrderInput[] = [];
+    const freshNumbers = new Set<string>();
+    for (const csv of o.orders) {
+      const input = csvCoupon(csv);
+      const existing = byNumber.get(input.etsyOrderId);
+      if (existing) {
+        const result = upsertExisting(tx, existing, itemsOf.get(existing.id) ?? [], refundOf.get(existing.id), input, o.at);
+        if (result === 'updated') s.updated++;
+        else if (result === 'kept_edits') s.keptEdits++;
+        else s.skipped++;
+      } else if (!input.items?.length) s.notFound++;
+      else if (freshNumbers.has(input.etsyOrderId)) s.skipped++; // the same order twice in one file: the first one wins
+      else {
+        freshNumbers.add(input.etsyOrderId);
+        fresh.push(input);
+      }
+    }
+
+    if (fresh.length > 0) {
+      const insert = csvInserter(tx);
+      for (const input of fresh) insert(o.shopId, input, o.at);
+      s.created = fresh.length;
+    }
+
     const log = tx
       .insert(imports)
       .values({

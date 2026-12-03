@@ -95,7 +95,8 @@
       "profitBeforeAds": "Profit before ads",
       "estimatedPayout": "Estimated payout",
       "est": "est.",
-      "title": "Live summary"
+      "title": "Live summary",
+      "fixErrors": "Fix the amounts marked in red to see the numbers."
     },
     "save": "Save order",
     "discardTitle": "Discard changes?",

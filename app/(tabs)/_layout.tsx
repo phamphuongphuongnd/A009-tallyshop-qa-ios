@@ -4,9 +4,14 @@ import type { ColorValue } from 'react-native';
 import { t } from '@/i18n';
 import { IconAds, IconListings, IconOrders, IconOverview, IconPayouts, TabIcon, useTabBarOptions, type IconComponent } from '@/ui';
 
-function icon(Icon: IconComponent) {
-  return function TabBarIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
-    return <TabIcon icon={Icon} focused={focused} color={String(color)} />;
+/** Title, full-name accessibility label (labels may shrink at large text — B-08) and the mockup icon of one tab. */
+function tab(title: string, Icon: IconComponent) {
+  return {
+    title,
+    tabBarAccessibilityLabel: title,
+    tabBarIcon: function TabBarIcon({ color, focused }: { color: ColorValue; focused: boolean }) {
+      return <TabIcon icon={Icon} focused={focused} color={String(color)} />;
+    },
   };
 }
 
@@ -19,11 +24,11 @@ function icon(Icon: IconComponent) {
 export default function TabsLayout() {
   return (
     <Tabs screenOptions={useTabBarOptions()}>
-      <Tabs.Screen name="index" options={{ title: t('common:tabs.overview'), tabBarIcon: icon(IconOverview) }} />
-      <Tabs.Screen name="listings" options={{ title: t('common:tabs.listings'), tabBarIcon: icon(IconListings) }} />
-      <Tabs.Screen name="orders" options={{ title: t('common:tabs.orders'), tabBarIcon: icon(IconOrders) }} />
-      <Tabs.Screen name="ads" options={{ title: t('common:tabs.ads'), tabBarIcon: icon(IconAds) }} />
-      <Tabs.Screen name="payouts" options={{ title: t('common:tabs.payouts'), tabBarIcon: icon(IconPayouts) }} />
+      <Tabs.Screen name="index" options={tab(t('common:tabs.overview'), IconOverview)} />
+      <Tabs.Screen name="listings" options={tab(t('common:tabs.listings'), IconListings)} />
+      <Tabs.Screen name="orders" options={tab(t('common:tabs.orders'), IconOrders)} />
+      <Tabs.Screen name="ads" options={tab(t('common:tabs.ads'), IconAds)} />
+      <Tabs.Screen name="payouts" options={tab(t('common:tabs.payouts'), IconPayouts)} />
     </Tabs>
   );
 }

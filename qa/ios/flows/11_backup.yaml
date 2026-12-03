@@ -5,6 +5,10 @@ name: 11_backup
 # (On My iPhone) → first backup written through the ios-files bookmark. RESTART → "Back up now" writes into the same
 # folder through the stored bookmark. run-ios.sh (G06) checks the files really are in "On My iPhone".
 - runFlow: common/settings.yaml
+- scrollUntilVisible:
+    element:
+      text: "Backup & restore"
+    timeout: 15000
 - tapOn: "Backup & restore"
 - extendedWaitUntil:
     visible: "Back up now"
@@ -60,6 +64,10 @@ name: 11_backup
 - assertNotVisible: ".*couldn.t reach the folder.*"
 # Restart: the security-scoped URL died with the process; only the bookmark is left.
 - runFlow: common/settings.yaml
+- scrollUntilVisible:
+    element:
+      text: "Backup & restore"
+    timeout: 15000
 - tapOn: "Backup & restore"
 - extendedWaitUntil:
     visible: ".*Weekly to .*"

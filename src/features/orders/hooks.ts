@@ -125,7 +125,7 @@ export function useOrderForm(o: { orderId?: number; shopId?: number | null } = {
     showShopField: sp.isAll,
     shopChoices: sp.activeShops,
     offsiteDisabled: offsiteDisabled(shop),
-    summary: orderFormSummary(model, values, init.summary),
+    summary: orderFormSummary(model, values, init.summary, check.errors),
     dirty: isOrderFormDirty(values, init.values),
     /** Leaving a field shows its error (§5.0 "Kiểm lỗi khi rời ô và khi Save"). */
     blur: (field: OrderFieldKey) => setTouched((s) => new Set(s).add(field)),

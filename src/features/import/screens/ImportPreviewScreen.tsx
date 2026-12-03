@@ -41,8 +41,8 @@ function ImportPreviewScreenBody() {
   const p = s.preview;
   if (!p) return <Redirect href={routes.importStart()} />;
 
-  const next = () => {
-    const r = importActions.continueFromPreview();
+  const next = async () => {
+    const r = await importActions.continueFromPreview();
     if (r === 'match') router.push(routes.importMatch());
     else if (r === 'done') router.replace(routes.importDone());
   };

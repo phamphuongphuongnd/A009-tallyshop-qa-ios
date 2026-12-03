@@ -3,7 +3,7 @@ import { Modal, StyleSheet, View } from 'react-native';
 
 import { useAppGate } from '@/features/onboarding';
 import { t } from '@/i18n';
-import { isLockVisible, lockShieldA11y, useAppLockGate, useAuthCapability, useLockScreen, usePrivacyCover, type AuthCapability } from '@/lock';
+import { isLockVisible, lockShieldA11y, useAppLockGate, useAuthCapability, useLockScreen, usePrivacyCover, type AuthCapability, type PinOutcome } from '@/lock';
 import { useTheme } from '@/theme';
 import { AppMark, Button, LockScreen, Sheet, TextField, haptics, type UnlockMethod } from '@/ui';
 
@@ -81,9 +81,10 @@ function PinUnlockSheet({
   visible: boolean;
   onClose: () => void;
   blockedUntil: number;
-  submit: (pin: string) => Promise<'success' | 'wrong' | 'blocked'>;
+  submit: (pin: string) => Promise<PinOutcome>;
 }) {
   const [pin, setPin] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const waitS = Math.max(0, Math.ceil((blockedUntil - now) / 1000));
@@ -93,8 +94,13 @@ function PinUnlockSheet({
     return () => clearInterval(id);
   }, [visible, blockedUntil]);
 
+  /** One check at a time (keyboard Done + button): each wrong PIN counts once (B-07). */
   const go = async () => {
+    if (busy || pin.length < 4 || waitS > 0) return;
+    setBusy(true);
     const r = await submit(pin);
+    setBusy(false);
+    if (r === 'busy') return;
     setPin('');
     setNow(Date.now());
     if (r === 'success') {
@@ -111,7 +117,7 @@ function PinUnlockSheet({
       visible={visible}
       onClose={onClose}
       title={t('system:lock.title')}
-      footer={<Button block label={t('system:lock.unlock')} disabled={pin.length < 4 || waitS > 0} onPress={() => void go()} />}
+      footer={<Button block label={t('system:lock.unlock')} loading={busy} disabled={busy || pin.length < 4 || waitS > 0} onPress={() => void go()} />}
     >
       <TextField
         label={t('system:s24.pin')}

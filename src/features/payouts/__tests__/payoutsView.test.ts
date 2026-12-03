@@ -147,7 +147,7 @@ describe('S-17 states', () => {
       ['Nov 27', 'Imported', true],
       ['Nov 24', '', true],
       ['Nov 10', '', true],
-      ['Oct 20', 'Imported · old', false],
+      ['Oct 20', 'Imported · old · Before Nov 1 — not counted', false],
     ]);
     expect(v.heldCents).toBe(3113 - 1000 - 1100);
   });

@@ -15,12 +15,31 @@ import { setThemePreference } from '@/theme/preference';
 import { TallyshopCrypto } from '../../modules/tallyshop-crypto';
 import { makeBackupActions } from './actions';
 import { autoBackupFailedAt, backupReminder, backupSnoozedUntil, firstDataAt, snoozeBackupReminder, type BackupReminder } from './auto';
+import { installBulkCrypto, makeBulkCrypto } from './bulkCrypto';
 import { installPbkdf2, makePbkdf2 } from './kdf';
-import { clearBackupCache, expoAppFileIO, folderPort, nativeRng, pickBackupFile, pickBackupFolder, shareBackupFile, writeCacheFile } from './native';
+import {
+  clearBackupCache,
+  expoAppFileIO,
+  folderPort,
+  nativeRng,
+  openRestoreConnection,
+  pickBackupFile,
+  pickBackupFolder,
+  shareBackupFile,
+  writeCacheFile,
+} from './native';
 import { hasBackupPassword, lastBackupInfo } from './service';
 
 // A008 B-101: PBKDF2 in native code when the module is in this build and passes its self-check, else JS.
 installPbkdf2(makePbkdf2(TallyshopCrypto));
+// B-17: AES-GCM + inflate for opening a backup in native code once it passes its self-check, else JS.
+installBulkCrypto(
+  makeBulkCrypto(
+    TallyshopCrypto?.aesGcmDecrypt && TallyshopCrypto.inflateRaw
+      ? { aesGcmDecrypt: TallyshopCrypto.aesGcmDecrypt.bind(TallyshopCrypto), inflateRaw: TallyshopCrypto.inflateRaw.bind(TallyshopCrypto) }
+      : null,
+  ),
+);
 
 export const backupActions = makeBackupActions({
   db,
@@ -37,6 +56,7 @@ export const backupActions = makeBackupActions({
   share: (uri) => shareBackupFile(uri, t('system:s23.backUpNow')),
   refreshReminders,
   tablesChanged: markTablesChanged,
+  openRestoreDb: openRestoreConnection,
   // The scheduled notifications belong to the old data: cancel them all, plan again from the restored settings.
   afterRestore: () => {
     // The restored Appearance (settings row) becomes 1D's theme preference; iOS: the new listings/ folder leaves iCloud backup.

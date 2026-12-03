@@ -61,7 +61,7 @@ let shopId = 0;
 let other = 0;
 
 beforeAll(() => {
-  jest.useFakeTimers();
+  jest.useFakeTimers({ advanceTimers: true }); // the import waits a frame for its spinner (doImport)
   jest.setSystemTime(new Date(2026, 11, 2, 10, 0));
   shopId = createShop(db, { name: 'Willow & Wick', trackFrom: '2026-11-01' }).id;
   other = createShop(db, { name: 'Second shop', trackFrom: '2026-11-01' }).id;

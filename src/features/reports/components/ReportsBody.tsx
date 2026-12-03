@@ -26,7 +26,7 @@ import {
   Txt,
 } from '@/ui';
 
-import { REPORT_FORMATS, type ReportFormat, type ReportView } from '../reportView';
+import { REPORT_FORMATS, listingTable, type ReportFormat, type ReportView } from '../reportView';
 
 export type PeriodKind = 'month' | 'year';
 
@@ -72,6 +72,8 @@ function PickerField({ label, value, leading, onPress }: { label?: string; value
 export function ReportsBody(p: ReportsBodyProps) {
   const { colors } = useTheme();
   const v = p.view;
+  // B-13: top listings + "Other listings (n)" — never hundreds of rows in the preview.
+  const table = listingTable(v);
   const shopLeading = p.shopColor ? (
     <View style={[styles.dot, { backgroundColor: colors[p.shopColor] }]} />
   ) : (
@@ -149,7 +151,7 @@ export function ReportsBody(p: ReportsBodyProps) {
         <>
           <SectionHeader title={t('payouts:s21.byListing')} />
           <ListGroup>
-            {v.listings.map((l) => (
+            {table.rows.map((l) => (
               <ListRow
                 key={`${l.shopId}:${l.listingId ?? 'shop'}`}
                 title={l.name}
@@ -157,6 +159,7 @@ export function ReportsBody(p: ReportsBodyProps) {
                 value={<Money cents={l.net} size="body" label={l.name} />}
               />
             ))}
+            {table.other ? <ListRow title={table.other.name} value={<Money cents={table.other.net} size="body" label={table.other.name} />} /> : null}
           </ListGroup>
         </>
       ) : null}

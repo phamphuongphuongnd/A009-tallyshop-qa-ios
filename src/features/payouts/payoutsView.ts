@@ -42,7 +42,7 @@ export interface DepositRow {
   dateLabel: string;
   amountCents: number;
   amountText: string;
-  /** "Imported", the note, or both ("Imported · weekly"); '' when nothing to say. */
+  /** "Imported", the note, "Before Dec 2 — not counted" (Track payouts from), joined by " · "; '' when nothing to say. */
   subtitle: string;
   source: 'manual' | 'csv';
   note: string | null;
@@ -59,8 +59,13 @@ export interface ShopPayoutsView {
   /** "Estimated payouts − Etsy charges − deposits since Nov 1, 2026" */
   explanation: string;
   lines: PayoutLine[];
+  /** The first `limit` orders not paid out (oldest first) — B-11: never thousands of rows at once. */
   notPaidOut: NotPaidOutRow[];
+  /** All orders not paid out (Partly + Held). */
+  notPaidOutCount: number;
+  /** The newest `limit` deposits. */
   deposits: DepositRow[];
+  depositsCount: number;
   /** Yellow card when Held < 0 (§3.7). */
   negativeCard: string | null;
   /** Fixed payment-reserve note (§3.7). */
@@ -96,7 +101,15 @@ export interface AllShopsPayoutsView {
 
 export type PayoutsView = ShopPayoutsView | AllShopsPayoutsView;
 
+/** Rows built per list on first open; "Show more" adds PAGE_MORE (B-11). */
+export const PAGE_FIRST = 20;
+export const PAGE_MORE = 50;
+
 export interface PayoutsViewOptions {
+  /** Rows of "Orders not paid out yet" to build (default PAGE_FIRST). */
+  ordersLimit?: number;
+  /** Rows of "Deposits" to build (default PAGE_FIRST). */
+  depositsLimit?: number;
   /** Count only what is dated up to this day (the hook passes today; tests pass the end of the sample month). */
   asOf?: IsoDate;
   /** For "Nov 24" vs "Nov 24, 2025". Defaults to `asOf`. */
@@ -135,14 +148,17 @@ function notPaidOutRow(o: OrderPayoutStatus, today?: IsoDate): NotPaidOutRow {
   };
 }
 
-function depositRows(model: EngineModel, r: PayoutsResult, today?: IsoDate): DepositRow[] {
+function depositRows(model: EngineModel, r: PayoutsResult, limit: number, today?: IsoDate): { rows: DepositRow[]; count: number } {
   const list = [...(model.depositsByShop.get(r.shopId) ?? [])].sort((a, b) =>
     a.depositDate !== b.depositDate ? (a.depositDate < b.depositDate ? 1 : -1) : Number(b.id) - Number(a.id),
   );
-  return list.map((d) => {
+  const rows = list.slice(0, limit).map((d): DepositRow => {
     const source = d.source === 'csv' ? 'csv' : 'manual';
     const note = d.note?.trim() ? d.note.trim() : null;
-    const subtitle = [source === 'csv' ? t('payouts:s17.imported') : null, note].filter(Boolean).join(' · ');
+    const counted = r.trackFrom === null || d.depositDate >= r.trackFrom;
+    // B-09: the cut-off is "Track payouts from", not the deposit's own date.
+    const before = counted || !r.trackFrom ? null : t('payouts:s17.beforeTrackFrom', { date: formatShortDate(r.trackFrom, today) });
+    const subtitle = [source === 'csv' ? t('payouts:s17.imported') : null, note, before].filter(Boolean).join(' · ');
     return {
       id: d.id,
       date: d.depositDate,
@@ -152,9 +168,10 @@ function depositRows(model: EngineModel, r: PayoutsResult, today?: IsoDate): Dep
       subtitle,
       source,
       note,
-      counted: r.trackFrom === null || d.depositDate >= r.trackFrom,
+      counted,
     };
   });
+  return { rows, count: list.length };
 }
 
 function line(key: PayoutLineKey, signed: number, total = false): PayoutLine {
@@ -171,6 +188,7 @@ function line(key: PayoutLineKey, signed: number, total = false): PayoutLine {
 export function shopPayoutsView(model: EngineModel, shopId: Id, opts: PayoutsViewOptions = {}): ShopPayoutsView {
   const today = opts.today ?? opts.asOf;
   const r = payoutsForShop(model, shopId, opts.asOf);
+  const deposits = depositRows(model, r, opts.depositsLimit ?? PAGE_FIRST, today);
   return {
     kind: 'shop',
     shopId,
@@ -187,8 +205,10 @@ export function shopPayoutsView(model: EngineModel, shopId: Id, opts: PayoutsVie
       line('deposits', -r.depositsCents),
       line('held', r.heldByEtsyCents, true),
     ],
-    notPaidOut: r.notPaidOut.map((o) => notPaidOutRow(o, today)),
-    deposits: depositRows(model, r, today),
+    notPaidOut: r.notPaidOut.slice(0, opts.ordersLimit ?? PAGE_FIRST).map((o) => notPaidOutRow(o, today)),
+    notPaidOutCount: r.notPaidOut.length,
+    deposits: deposits.rows,
+    depositsCount: deposits.count,
     negativeCard: negativeCard(r.heldNegative),
     reserveNote: reserveNote(),
     empty: r.orders.length === 0 ? emptyState(r.trackFrom) : null,

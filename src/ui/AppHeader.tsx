@@ -5,7 +5,7 @@ import { font, useTheme, type ShopColor } from '@/theme';
 
 import { IconButton, TextButton } from './Button';
 import { IconAllShops, IconBack, IconChevronDown, IconSettings } from './icons';
-import { TOUCH_MIN } from './layout';
+import { TOUCH_MIN, useLayoutInfo } from './layout';
 import { Txt } from './Txt';
 
 /** The selected shop, or `'all'` for All shops (layers icon instead of the dot). */
@@ -32,53 +32,59 @@ export function AppHeader({
 }) {
   const { colors, radius } = useTheme();
   const name = shop === 'all' ? t('common:allShops') : shop.name;
+  const large = useLayoutInfo().stacked;
   return (
     <View style={styles.hdr}>
-      <Pressable
-        onPress={onShopPress}
-        accessibilityRole="button"
-        accessibilityLabel={t('ui:header.shopA11y', { name })}
-        accessibilityHint={t('ui:header.shopHint')}
-        style={styles.frame}
-      >
-        {({ pressed }) => (
-          <View
-            style={[
-              styles.pill,
-              { backgroundColor: pressed ? colors.surface2 : colors.surface, borderColor: colors.border, borderRadius: radius.pill },
-            ]}
-          >
-            {shop === 'all' ? (
-              <IconAllShops color={colors.ink} size={18} strokeWidth={2} />
-            ) : (
-              <View style={[styles.dot, { backgroundColor: colors[shop.color] }]} />
-            )}
-            <Txt numberOfLines={1} style={[font(600, 15, 20), styles.pillText]}>
-              {name}
-            </Txt>
-            <IconChevronDown color={colors.ink} size={18} strokeWidth={2} />
-          </View>
-        )}
-      </Pressable>
-      <View style={styles.sp} />
-      {period ? (
+      {/*
+        B-08: pill + period sit in a wrapping row. When both don't fit (200 % text, 320 dp, long shop name) the period
+        moves to its own line under the pill instead of either being cut to "Import ..", "Nov 20…". The period text is
+        never truncated; the shop name truncates only at normal sizes (AppHeader.md), and from 130 % text gets 2 lines.
+      */}
+      <View style={styles.pills}>
         <Pressable
-          onPress={onPeriodPress}
+          onPress={onShopPress}
           accessibilityRole="button"
-          accessibilityLabel={t('ui:header.periodA11y', { period })}
-          accessibilityHint={t('ui:header.periodHint')}
-          style={styles.frame}
+          accessibilityLabel={t('ui:header.shopA11y', { name })}
+          accessibilityHint={t('ui:header.shopHint')}
+          style={styles.shopFrame}
         >
           {({ pressed }) => (
-            <View style={[styles.period, { backgroundColor: pressed ? colors.border : colors.surface2, borderRadius: radius.pill }]}>
-              <Txt numberOfLines={1} style={font(600, 14, 18)}>
-                {period}
+            <View
+              style={[
+                styles.pill,
+                !large && styles.pillCap,
+                { backgroundColor: pressed ? colors.surface2 : colors.surface, borderColor: colors.border, borderRadius: radius.pill },
+              ]}
+            >
+              {shop === 'all' ? (
+                <IconAllShops color={colors.ink} size={18} strokeWidth={2} />
+              ) : (
+                <View style={[styles.dot, { backgroundColor: colors[shop.color] }]} />
+              )}
+              <Txt numberOfLines={large ? 2 : 1} style={[font(600, 15, 20), styles.pillText]}>
+                {name}
               </Txt>
               <IconChevronDown color={colors.ink} size={18} strokeWidth={2} />
             </View>
           )}
         </Pressable>
-      ) : null}
+        {period ? (
+          <Pressable
+            onPress={onPeriodPress}
+            accessibilityRole="button"
+            accessibilityLabel={t('ui:header.periodA11y', { period })}
+            accessibilityHint={t('ui:header.periodHint')}
+            style={styles.periodFrame}
+          >
+            {({ pressed }) => (
+              <View style={[styles.period, { backgroundColor: pressed ? colors.border : colors.surface2, borderRadius: radius.pill }]}>
+                <Txt style={font(600, 14, 18)}>{period}</Txt>
+                <IconChevronDown color={colors.ink} size={18} strokeWidth={2} />
+              </View>
+            )}
+          </Pressable>
+        ) : null}
+      </View>
       <IconButton icon={IconSettings} accessibilityLabel={t('ui:header.settings')} onPress={onSettingsPress} />
     </View>
   );
@@ -115,12 +121,14 @@ export function NavBar({
 }
 
 const styles = StyleSheet.create({
-  hdr: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 2, paddingBottom: 6, paddingLeft: 16, paddingRight: 8 },
-  frame: { minHeight: TOUCH_MIN, justifyContent: 'center', flexShrink: 1 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 12, borderWidth: 1, maxWidth: 220 },
+  hdr: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingTop: 2, paddingBottom: 6, paddingLeft: 16, paddingRight: 8 },
+  pills: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8 },
+  shopFrame: { minHeight: TOUCH_MIN, justifyContent: 'center', flexShrink: 1, maxWidth: '100%' },
+  periodFrame: { minHeight: TOUCH_MIN, justifyContent: 'center', flexShrink: 0, marginLeft: 'auto' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 12, paddingVertical: 4, borderWidth: 1 },
+  pillCap: { maxWidth: 220 },
   pillText: { flexShrink: 1 },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  sp: { flexGrow: 1, flexShrink: 0, flexBasis: 0 },
   period: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingLeft: 12, paddingRight: 8 },
   nav: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 2, paddingRight: 8, paddingBottom: 8, paddingLeft: 4, minHeight: 52 },
   title: { flex: 1, letterSpacing: -0.2 },

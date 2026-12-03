@@ -4,30 +4,28 @@
  * overhead month still to come) are not taken yet. The model's period only decides how far repeating overheads are
  * expanded (≥ today's month), which `asOf: today` then cuts.
  */
-import { useEngineModel, type ShopAndPeriod } from '@/state';
+import { memoForModel, useEngineModel, type ShopAndPeriod } from '@/state';
 import type { EngineModel } from '@/engine';
 
-import { payoutsView, type PayoutsView } from './payoutsView';
+import { PAGE_FIRST, payoutsView, type PayoutsView } from './payoutsView';
 
-const cache = new WeakMap<EngineModel, Map<string, PayoutsView>>();
+/** Rows built per list (B-11): the screen raises them with "Show more". */
+export interface PayoutsLimits {
+  orders: number;
+  deposits: number;
+}
+export const FIRST_LIMITS: PayoutsLimits = { orders: PAGE_FIRST, deposits: PAGE_FIRST };
 
-function cachedPayoutsView(model: EngineModel, shopIds: readonly number[], today: string): PayoutsView {
-  let m = cache.get(model);
-  if (!m) {
-    m = new Map();
-    cache.set(model, m);
-  }
-  const key = `${shopIds.join(',')}|${today}`;
-  let v = m.get(key);
-  if (!v) {
-    v = payoutsView(model, shopIds, { asOf: today, today });
-    m.set(key, v);
-  }
-  return v;
+/** One view per (model, shops, day, limits), freed with the shared model: switching tabs back to Payouts costs nothing. */
+function cachedPayoutsView(model: EngineModel, shopIds: readonly number[], today: string, limits: PayoutsLimits): PayoutsView {
+  const key = `2d-payouts|${shopIds.join(',')}|${today}|${limits.orders}|${limits.deposits}`;
+  return memoForModel(model, key, () =>
+    payoutsView(model, shopIds, { asOf: today, today, ordersLimit: limits.orders, depositsLimit: limits.deposits }),
+  );
 }
 
-export function usePayouts(): { view: PayoutsView; sp: ShopAndPeriod } {
+export function usePayouts(limits: PayoutsLimits = FIRST_LIMITS): { view: PayoutsView; sp: ShopAndPeriod } {
   'use no memo';
   const { model, shopIds, sp } = useEngineModel('selected');
-  return { view: cachedPayoutsView(model, shopIds, sp.today), sp };
+  return { view: cachedPayoutsView(model, shopIds, sp.today, limits), sp };
 }

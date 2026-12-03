@@ -9,6 +9,7 @@ import type { AppDb } from '@/db/types';
 import { files } from '@/files';
 import type { ShopColor } from '@/theme';
 import { useLive } from '@/db/useLive';
+import { memoForModel } from '@/state/engineCache';
 import { useEngineModelFor, usePeriodView } from '@/state/useShopAndPeriod';
 
 import { buildListingDetail } from './listingDetail';
@@ -18,8 +19,12 @@ import { themeShopColor } from '../shell/shopColor';
 export function useListingTable(opts: Omit<ListingTableOptions, 'showShop' | 'shops'> = {}) {
   'use no memo';
   const { model, view, sp } = usePeriodView();
-  const costedIds = new Set(model.data.unitCosts.filter((c) => c.variationId === null).map((c) => c.listingId));
-  return { table: buildListingTable(view.listings, sp.period, { ...opts, showShop: sp.isAll, shops: sp.shops, costedIds }), sp };
+  const memoKey = ['lt', sp.shopIds.join(','), sp.period.from, sp.period.to, opts.filter, opts.sort, opts.query, sp.isAll].join('|');
+  const table = memoForModel(model, memoKey, () => {
+    const costedIds = new Set(model.data.unitCosts.filter((c) => c.variationId === null).map((c) => c.listingId));
+    return buildListingTable(view.listings, sp.period, { ...opts, showShop: sp.isAll, shops: sp.shops, costedIds });
+  });
+  return { table, sp };
 }
 
 /** S-07 for any listing (its own shop's model; the same cached model when that shop is on screen). */
@@ -30,7 +35,9 @@ export function useListingDetail(listingId: number) {
   const { model, sp } = useEngineModelFor(shopIds);
   const shopName = sp.shops.find((s) => s.id === listing?.shopId)?.name ?? null;
   return {
-    detail: listing ? buildListingDetail(model, listingId, sp.period, sp.today, shopName) : undefined,
+    detail: listing
+      ? memoForModel(model, ['ld', listingId, sp.period.from, sp.period.to, sp.today, shopName].join('|'), () => buildListingDetail(model, listingId, sp.period, sp.today, shopName))
+      : undefined,
     /** DB row (photo_path, sku…) for the header and Costs. */
     listing,
     sp,
@@ -38,8 +45,10 @@ export function useListingDetail(listingId: number) {
 }
 
 export interface ListingMeta {
-  /** file:// URI of the listing photo, null without one (the card shows the initial on the shop colour). */
-  photoUri: string | null;
+  /** Stored photo path, null without one (the card shows the initial on the shop colour). */
+  photoPath: string | null;
+  /** file:// URI of the photo — computed on first read, only for rows actually drawn (B-12: 300 native calls). */
+  readonly photoUri: string | null;
   shopColor: ShopColor;
 }
 
@@ -49,7 +58,16 @@ export function listingMeta(database: AppDb): Map<number, ListingMeta> {
   const out = new Map<number, ListingMeta>();
   for (const l of listListings(database, { includeArchived: true })) {
     // TODO(merge 2C): a replaced photo keeps its path; pass a version once listings store one (image cache).
-    out.set(l.id, { photoUri: l.photoPath ? files.uri(l.photoPath) : null, shopColor: themeShopColor(colors.get(l.shopId)) });
+    const photoPath = l.photoPath;
+    let uri: string | null | undefined;
+    out.set(l.id, {
+      photoPath,
+      get photoUri() {
+        if (uri === undefined) uri = photoPath ? files.uri(photoPath) : null;
+        return uri;
+      },
+      shopColor: themeShopColor(colors.get(l.shopId)),
+    });
   }
   return out;
 }

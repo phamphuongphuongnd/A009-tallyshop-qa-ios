@@ -1,10 +1,10 @@
 import { usePathname, useRootNavigationState } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { registerBackupTask } from '@/backup/backgroundTask';
-import { ensureMigrated } from '@/db';
+import { db, ensureMigrated } from '@/db';
 import { LockGate } from '@/features/settings/screens/LockGate';
 import { excludeAppFilesFromIcloud } from '@/files/icloud';
 import { useLocked } from '@/lock';
@@ -13,7 +13,7 @@ import { router } from '@/services/router';
 import { useTheme } from '@/theme';
 import { Content, ErrorCard } from '@/ui';
 
-import { firstShopBackLeaves, gateRedirect } from '../onboarding';
+import { currentAppGate, firstShopBackLeaves, gateRedirect, leftFirstShopByBack } from '../onboarding';
 import { leaveFirstShop, useAppGate } from '../index';
 import { NotificationPrePrompt } from './NotificationPrePrompt';
 
@@ -79,15 +79,24 @@ function ReadyGates({ children }: { children: ReactNode }) {
 
 /**
  * Sends the router to S-01 / the first-shop editor / the app once the navigator is mounted. Android Back on the
- * first-shop S-02 goes to S-01 like its ‹ (registered after the navigator's own handler, so it runs first; an open
- * dialog / sheet is a Modal and takes Back before this).
+ * first-shop S-02 goes to S-01 page 3 like its ‹ (B-10), whoever gets the press: our BackHandler when nothing is under
+ * S-02, or the navigator popping it to the tabs (`leftFirstShopByBack`). An open dialog / sheet is a Modal and takes
+ * Back first.
  */
 function GateRedirect({ gate }: { gate: ReturnType<typeof useAppGate> }) {
   const pathname = usePathname();
   const nav = useRootNavigationState();
   const mounted = !!nav?.key;
+  const prevPath = useRef<string | null>(null);
   useEffect(() => {
+    const from = prevPath.current;
+    prevPath.current = pathname;
     if (!mounted) return;
+    // Re-read the gate: saving the first shop also leaves /shops/new (→ 'app', not a Back).
+    if (leftFirstShopByBack(gate, from, pathname) && currentAppGate(db) === 'first_shop') {
+      router.replace(leaveFirstShop());
+      return;
+    }
     const to = gateRedirect(gate, pathname);
     if (to) router.replace(to);
   }, [gate, pathname, mounted]);

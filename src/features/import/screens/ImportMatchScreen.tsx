@@ -59,8 +59,8 @@ function ImportMatchScreenBody() {
       return n;
     });
   };
-  const run = () => {
-    if (importActions.doImport()) router.replace(routes.importDone());
+  const run = async () => {
+    if (await importActions.doImport()) router.replace(routes.importDone());
   };
 
   return (

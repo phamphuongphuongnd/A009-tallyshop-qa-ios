@@ -2,7 +2,7 @@ import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams } from 'expo-router';
 import { ArrowDownUp } from 'lucide-react-native';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { StyleSheet, TextInput, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { routes, type ListingFilter as RouteFilter } from '@/routes';
@@ -22,12 +22,11 @@ import {
   Sheet,
   Txt,
   showSnackbar,
-  useSnackbarOffset,
 } from '@/ui';
 
-import { DataBoundary, FilterChip, ScreenFrame } from '../../profit/components/bits';
+import { ChipRow, DataBoundary, ScreenFrame } from '../../profit/components/bits';
 import { SwipeRow } from '../../profit/components/SwipeRow';
-import { AddMenu, FAB_SPACE, TabScreenHeader } from '../../shell';
+import { AddMenu, FAB_SPACE, TabScreenHeader, useSnackbarAboveFab } from '../../shell';
 import { LISTING_FILTERS, LISTING_SORTS, type ListingFilter, type ListingRow, type ListingSort } from '../../profit/listingTable';
 import { useListingMeta, useListingTable } from '../../profit/useProfit';
 import { listingActions } from '../logic/hooks';
@@ -68,7 +67,7 @@ function Listings() {
   const { table, sp } = useListingTable({ filter, sort, query });
   const meta = useListingMeta();
   const { colors, radius } = useTheme();
-  useSnackbarOffset(FAB_SPACE - 16);
+  useSnackbarAboveFab();
 
   const archive = (r: ListingRow) => {
     const id = Number(r.listingId);
@@ -101,11 +100,11 @@ function Listings() {
           <IconButton icon={ArrowDownUp} accessibilityLabel={t('profit:s06.sortA11y')} onPress={() => setSortOpen(true)} />
         </View>
       </Content>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-        {LISTING_FILTERS.filter((f) => f !== 'needsCost' || filter === 'needsCost' || table.counts.needsCost > 0).map((f) => (
-          <FilterChip key={f} label={t(`profit:s06.filters.${f}`)} selected={filter === f} onPress={() => setFilter(f)} />
-        ))}
-      </ScrollView>
+      <ChipRow
+        items={LISTING_FILTERS.filter((f) => f !== 'needsCost' || filter === 'needsCost' || table.counts.needsCost > 0).map((f) => ({ key: f, label: t(`profit:s06.filters.${f}`) }))}
+        selected={filter}
+        onSelect={setFilter}
+      />
       <Content>
         <Txt variant="caption" color="inkMuted">
           {t('profit:s06.sortedBy', { sort: t(`profit:s06.sorts.${sort}`) })}
@@ -148,7 +147,7 @@ function Listings() {
           data={table.rows}
           keyExtractor={(r) => r.key}
           // Rows with and without a photo recycle separately (the thumbnail swaps Image ↔ initial).
-          getItemType={(r) => (meta.get(Number(r.listingId))?.photoUri ? 'photo' : 'initial')}
+          getItemType={(r) => (meta.get(Number(r.listingId))?.photoPath ? 'photo' : 'initial')}
           contentContainerStyle={{ paddingBottom: FAB_SPACE }}
           renderItem={({ item: r }) => {
             const m = meta.get(Number(r.listingId));

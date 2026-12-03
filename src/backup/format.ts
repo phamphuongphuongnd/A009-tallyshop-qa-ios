@@ -14,6 +14,7 @@ import { gcm } from '@noble/ciphers/aes.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 
+import type { BulkCrypto } from './bulkCrypto';
 import { pbkdf2Sha256 } from './kdf';
 
 export const MAGIC = utf8ToBytes('TLYBAK');
@@ -151,6 +152,17 @@ export function open(file: Uint8Array, k: BackupKey): Uint8Array {
   if (!equal(keyCheck(k.key), h.check)) throw new BackupError('wrong_password');
   try {
     return gcm(k.key, h.nonce, file.subarray(0, HEADER_LENGTH)).decrypt(file.subarray(HEADER_LENGTH));
+  } catch {
+    throw new BackupError('corrupt', 'tag');
+  }
+}
+
+/** `open` through the installed AES-GCM (native on the phone, B-17). Same answers and errors as `open`. */
+export async function openAsync(file: Uint8Array, k: BackupKey, decrypt: BulkCrypto['decrypt']): Promise<Uint8Array> {
+  const h = readHeader(file);
+  if (!equal(keyCheck(k.key), h.check)) throw new BackupError('wrong_password');
+  try {
+    return await decrypt(k.key, h.nonce, file.subarray(0, HEADER_LENGTH), file.subarray(HEADER_LENGTH));
   } catch {
     throw new BackupError('corrupt', 'tag');
   }

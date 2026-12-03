@@ -6,14 +6,17 @@ import * as DocumentPicker from 'expo-document-picker';
 import { getRandomBytes } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
+import { openDatabaseSync } from 'expo-sqlite';
 import { Platform } from 'react-native';
 
+import { DB_NAME } from '@/db/client';
 import { excludeFolderOf } from '@/files/icloud';
 import { withLockSuspended } from '@/lock/controller';
 
 import { AndroidFolders } from '../../modules/android-folders';
 import { IosFiles } from '../../modules/ios-files';
 import type { FolderPort } from './auto';
+import { rawSqlite, type RawSqlite } from './bulkRestore';
 import { folderLabel } from './folderName';
 import { BackupError, type Rng } from './format';
 import { bookmarkFolderPort, folderSetting, isBookmarkUri, type TempFiles } from './iosFolder';
@@ -198,3 +201,26 @@ export function folderPort(uri: string): FolderPort {
 }
 
 export const isIos = Platform.OS === 'ios';
+
+/**
+ * Restore's bulk write on a second connection to the app database, opened without the change listener: the main one
+ * sends a JS event for every row written (~17k for 5k orders, B-13). Same file (WAL), foreign keys on; closed after.
+ * The screens learn about the new data from `tablesChanged` (useLive `markTablesChanged`) once the write is committed:
+ * every table's version goes up, so useLive queries re-run and 2C's shared engine model (keyed by that data version)
+ * is rebuilt — tested in __tests__/restoreRefresh.test.ts.
+ */
+export function openRestoreConnection(): RawSqlite {
+  const conn = openDatabaseSync(DB_NAME, { useNewConnection: true, enableChangeListener: false });
+  try {
+    // WAL is stored in the file (client.ts sets it): readers on the main connection are never blocked by this write.
+    // Anything else (rollback journal) → use the main connection instead (restoreBackup falls back on a throw).
+    const mode = conn.getFirstSync<{ journal_mode: string }>('PRAGMA journal_mode')?.journal_mode;
+    if (mode?.toLowerCase() !== 'wal') throw new Error('restore connection: not WAL');
+    // Waits up to 5 s for a writer; still busy → the restore fails cleanly (one transaction, old data kept).
+    conn.execSync('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  } catch (e) {
+    conn.closeSync();
+    throw e;
+  }
+  return rawSqlite(conn, true);
+}

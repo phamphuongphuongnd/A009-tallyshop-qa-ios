@@ -3,7 +3,7 @@
  * S-14c, variations, orders or deposits, and the imports log row) — a failure leaves nothing half imported.
  * Buyer columns never reach here (1B drops them). Then S-14d's summary.
  */
-import type { CsvItemsOrder, CsvRowError } from '@/csv';
+import { normalizeName, type CsvItemsOrder, type CsvRowError } from '@/csv';
 import { importDepositsCsv } from '@/db/repos/entries';
 import { createListing, etsyListingIdTaken, findOrCreateVariation, getListing, updateListing } from '@/db/repos/listings';
 import { importOrdersCsv, type CsvOrderInput, type OrderItemInput } from '@/db/repos/orders';
@@ -65,11 +65,25 @@ function resolveUnmatched(tx: AppDb, p: OrderItemsPreview, choices: Record<strin
   return { byKey, created };
 }
 
-function itemsOf(tx: AppDb, o: CsvItemsOrder, listingIdOf: (it: CsvItemsOrder['items'][number]) => number): OrderItemInput[] {
+/** "Size:Large 16 oz" → variation "Large 16 oz" of the listing, created when missing (cost empty = listing's cost).
+ * Looked up once per (listing, name) in a file: a 1,000-row file asks SQLite a few times, not once per row. */
+function variationCache(tx: AppDb) {
+  const ids = new Map<string, number>();
+  return (listingId: number, name: string) => {
+    const key = `${listingId}|${normalizeName(name)}`;
+    let id = ids.get(key);
+    if (id === undefined) {
+      id = findOrCreateVariation(tx, listingId, name).variation.id;
+      ids.set(key, id);
+    }
+    return id;
+  };
+}
+
+function itemsOf(o: CsvItemsOrder, listingIdOf: (it: CsvItemsOrder['items'][number]) => number, variationIdOf: (listingId: number, name: string) => number): OrderItemInput[] {
   return o.items.map((it) => {
     const listingId = listingIdOf(it);
-    // "Size:Large 16 oz" → variation "Large 16 oz" of the listing, created when missing (cost empty = listing's cost).
-    const variationId = it.variationName ? findOrCreateVariation(tx, listingId, it.variationName).variation.id : null;
+    const variationId = it.variationName ? variationIdOf(listingId, it.variationName) : null;
     return {
       listingId,
       variationId,
@@ -85,6 +99,7 @@ function runOrderItems(db: AppDb, p: OrderItemsPreview, choices: Record<string, 
   return db.transaction((tx) => {
     const { byKey, created } = resolveUnmatched(tx, p, choices);
     const matcher = shopListingMatcher(tx, p.shopId);
+    const variationIdOf = variationCache(tx);
     // The seller's S-14c choice first, then Listing ID → name (1B).
     const listingIdOf = (it: CsvItemsOrder['items'][number]) => {
       const chosen = byKey.get(unmatchedKey(it));
@@ -97,7 +112,7 @@ function runOrderItems(db: AppDb, p: OrderItemsPreview, choices: Record<string, 
       etsyOrderId: o.etsyOrderId,
       orderDate: o.orderDate,
       // Orders already in Tallyshop with the same lines keep their items (and their listings) as saved.
-      items: status === 'new' || status === 'updated' ? itemsOf(tx, o, listingIdOf) : undefined,
+      items: status === 'new' || status === 'updated' ? itemsOf(o, listingIdOf, variationIdOf) : undefined,
       shippingCents: o.shippingCents,
       shippingDiscountCents: o.shippingDiscountCents,
       salesTaxCents: o.salesTaxCents,

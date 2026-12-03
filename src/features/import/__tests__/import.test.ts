@@ -16,7 +16,7 @@ import type { AppDb } from '@/db/types';
 import { payoutsForShop, shopInPeriod } from '@/engine';
 import { EXPECTED_ORDERS } from '@/engine/__fixtures__/sample';
 import { loadModel, loadOrderForEdit, orderFormReducer, ordersListView, saveOrderForm } from '@/features/orders';
-import { NOV, TODAY, willowWithoutOrders } from '@/features/orders/testing/sampleDb';
+import { NOV, TODAY, sampleDb, willowWithoutOrders } from '@/features/orders/testing/sampleDb';
 
 import {
   canChooseFile,
@@ -213,6 +213,46 @@ describe('S-14 → §8.3: the three fixture files into a Willow & Wick shop', ()
     const r = runImport(db, p, { at: AT, today: TODAY });
     expect(r.lines).toContain('Kept your edits on 1 order.');
     expect(getOrderFull(db, id)!.order).toMatchObject({ salesTaxCents: 250, procFeeActualCents: 123 });
+  });
+});
+
+describe('B-02: the fixture files into the sample shop (coupon 3409) change no §8 number', () => {
+  /** Every Willow & Wick order's §8.3 numbers + the shop's Nov totals and Held. */
+  function numbers(s: ReturnType<typeof sampleDb>) {
+    const model = s.model([s.ww]);
+    const orders = listOrdersFull(s.db, { shopIds: [s.ww] }).map((o) => {
+      const r = model.orderResultById.get(o.order.id)!;
+      return [o.order.etsyOrderId, r.revenue, r.txnFee, r.procFee, r.label, r.unitCost, r.refundNet, r.profitBeforeAds, r.estimatedPayout];
+    });
+    const shop = shopInPeriod(model, s.ww, NOV);
+    return { orders, shop: [shop.revenue, shop.profitBeforeAds, shop.listingsNet, shop.shopNet], held: payoutsForShop(model, s.ww).heldByEtsyCents };
+  }
+  const o3409 = (s: ReturnType<typeof sampleDb>) => getOrderFull(s.db, s.orderId('3409'))!;
+
+  it('Order Items twice: 3409 keeps Revenue $30.60 / profit $8.28 (discount once, on the item); the 2nd file skips all 16', () => {
+    const s = sampleDb();
+    const before = numbers(s);
+    expect(before.orders.find(([n]) => n === '3409')!.slice(1, 2)).toEqual([3060]);
+    const first = importFile(s.db, s.ww, 'orderItems', ITEMS);
+    expect([first.created, first.updated, first.skipped]).toEqual([0, 1, 15]);
+    expect(o3409(s).order.couponCents).toBe(0);
+    expect(o3409(s).items.map((i) => i.itemDiscountCents)).toEqual([340]);
+    expect(numbers(s)).toEqual(before);
+    const r3409 = s.model([s.ww]).orderResultById.get(s.orderId('3409'))!;
+    expect([r3409.revenue, r3409.profitBeforeAds]).toEqual([3060, 828]);
+    const second = importFile(s.db, s.ww, 'orderItems', ITEMS);
+    expect([second.created, second.updated, second.skipped]).toEqual([0, 0, 16]);
+    expect(numbers(s)).toEqual(before);
+  });
+
+  it('Orders then Order Items, and Order Items then Orders: same numbers as before', () => {
+    for (const order of [['orders', 'orderItems'], ['orderItems', 'orders']] as const) {
+      const s = sampleDb();
+      const before = numbers(s);
+      for (const kind of order) importFile(s.db, s.ww, kind, kind === 'orders' ? ORDERS : ITEMS);
+      expect([order, numbers(s)]).toEqual([order, before]);
+      expect(o3409(s).order.couponCents).toBe(0);
+    }
   });
 });
 

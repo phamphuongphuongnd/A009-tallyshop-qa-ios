@@ -246,6 +246,16 @@ describe('S-11 Order editor', () => {
     for (const s of ['Edit order', 'Custom Name Candle', 'Large 16 oz', 'Live summary', '$52.00', '−$13.30', '$13.12', '$32.60']) expect(text).toContain(s);
   });
 
+  it('B-18: item discount $999 → the live summary shows "—" and a hint, no negative numbers', async () => {
+    setParams({ id: String(idOf('3409')) });
+    const r = await render(<OrderEditorScreen />);
+    await change(r, 'Item discount', 'onChangeCents', 99900);
+    const text = screenText(r);
+    expect(text).toContain('Fix the amounts marked in red to see the numbers.');
+    expect(text).not.toMatch(/−\$9\d\d/);
+    expect(text).toContain('Profit before ads|—');
+  });
+
   it('All shops: "Which shop?" first, no items until a shop is chosen', async () => {
     settings(() => saveShopSelection(db, 'all'));
     const r = await render(<OrderEditorScreen />);

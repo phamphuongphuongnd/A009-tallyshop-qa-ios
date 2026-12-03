@@ -6,6 +6,12 @@ export interface TallyshopCryptoNative {
    * normalised, so both platforms hash exactly the same bytes). Resolves the derived key as hex.
    */
   pbkdf2Sha256(passwordHex: string, saltHex: string, iterations: number, keyLength: number): Promise<string>;
+  /**
+   * B-17: AES-256-GCM open (`data` = ciphertext ‖ 16-byte tag; rejects on a bad tag) and raw DEFLATE inflate to exactly
+   * `size` bytes, in platform code. Missing in builds made before B-17 — src/backup/bulkCrypto.ts checks and falls back.
+   */
+  aesGcmDecrypt?(key: Uint8Array, nonce: Uint8Array, aad: Uint8Array, data: Uint8Array): Promise<Uint8Array>;
+  inflateRaw?(data: Uint8Array, size: number): Promise<Uint8Array>;
 }
 
 /** null in Jest, on web and in a build made before this module existed — the JS PBKDF2 is used then. */

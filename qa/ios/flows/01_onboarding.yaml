@@ -12,18 +12,21 @@ name: 01_onboarding
     element:
       text: "See what each listing really earns.*"
     timeout: 20000
+    visibilityPercentage: 10
 - takeScreenshot: ${LANE}_01a_page1
 - tapOn: "Next"
 - scrollUntilVisible:
     element:
       text: "Is your ad spend paying off.*"
     timeout: 20000
+    visibilityPercentage: 10
 - takeScreenshot: ${LANE}_01b_page2
 - tapOn: "Next"
 - scrollUntilVisible:
     element:
       text: "Your numbers stay on this phone.*"
     timeout: 20000
+    visibilityPercentage: 10
 - takeScreenshot: ${LANE}_01c_page3
 - scrollUntilVisible:
     element:

@@ -2,23 +2,25 @@
  * S-17 Payouts (tab 5) — product.md §5 S-17, mockup 11-payouts.png. Shared tab header without the period button
  * (Payouts are all time up to today) and the shared "+" menu (`@/features/shell`). Content from `usePayouts()`.
  */
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { db } from '@/db/client';
 import { GUIDE_LINKS, getArticle } from '@/features/guide/articles';
-import { AddMenu, FAB_SPACE, TabScreenHeader, themeShopColor } from '@/features/shell';
+import { AddMenu, FAB_SPACE, TabScreenHeader, themeShopColor, useSnackbarAboveFab } from '@/features/shell';
 import { t } from '@/i18n';
 import { routes } from '@/routes';
 import { router } from '@/services/router';
 import { useTheme } from '@/theme';
-import { Content, Footer, showSnackbar, useSnackbarOffset } from '@/ui';
+import { Content, Footer, showSnackbar } from '@/ui';
 
 import { PayoutsBody } from '../components/PayoutsBody';
 import { ReadErrorBoundary } from '../components/ReadErrorBoundary';
 import { removeDeposit, restoreDeposit } from '../depositService';
 import type { DepositRow } from '../payoutsView';
-import { usePayouts } from '../usePayouts';
+import { FIRST_LIMITS, usePayouts, type PayoutsLimits } from '../usePayouts';
+import { PAGE_MORE } from '../payoutsView';
 
 /** "Why Etsy holds your money" — the S-17 guide article (S-25a). */
 const GUIDE_TITLE = getArticle(GUIDE_LINKS['S-17'])?.title ?? '';
@@ -34,7 +36,14 @@ function deleteWithUndo(d: DepositRow) {
 }
 
 function PayoutsContent() {
-  const { view, sp } = usePayouts();
+  // B-11: build 20 rows per list, more on demand; back to 20 when the shop changes.
+  const [limits, setLimits] = useState<PayoutsLimits>(FIRST_LIMITS);
+  const { view, sp } = usePayouts(limits);
+  const [shopKey, setShopKey] = useState(sp.shopIds.join(','));
+  if (shopKey !== sp.shopIds.join(',')) {
+    setShopKey(sp.shopIds.join(','));
+    setLimits(FIRST_LIMITS);
+  }
   const shopColors = Object.fromEntries(sp.shops.map((s) => [String(s.id), themeShopColor(s.color)]));
   const shopId = sp.shop?.id;
   return (
@@ -49,6 +58,8 @@ function PayoutsContent() {
             onDepositPress={(d) => router.push(routes.depositEdit(d.id))}
             onDeleteDeposit={deleteWithUndo}
             onAddDeposit={() => router.push(routes.depositNew({ shopId }))}
+            onShowMoreOrders={() => setLimits((l) => ({ ...l, orders: l.orders + PAGE_MORE }))}
+            onShowMoreDeposits={() => setLimits((l) => ({ ...l, deposits: l.deposits + PAGE_MORE }))}
             onImportDeposits={() => router.push(routes.importStart({ kind: 'deposits', shopId }))}
             onShopPress={(id) => sp.setShop(Number(id))}
             onChangeStart={() => router.push(shopId !== undefined ? routes.shopEdit(shopId) : routes.shops())}
@@ -64,8 +75,8 @@ function PayoutsContent() {
 
 export default function PayoutsScreen() {
   const { colors } = useTheme();
-  // Snackbar (deposit Undo) above the FAB, as on the other tabs (A006 B-27).
-  useSnackbarOffset(FAB_SPACE - 16);
+  // Snackbar (deposit Undo) above the tab bar AND the FAB (B-05).
+  useSnackbarAboveFab();
   return (
     <SafeAreaView id="S-17" edges={['top']} style={[styles.root, { backgroundColor: colors.bg }]}>
       <View style={styles.root}>

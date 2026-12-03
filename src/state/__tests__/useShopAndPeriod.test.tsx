@@ -5,8 +5,8 @@ import { markTablesChanged } from '@/db/useLive';
 import { loadSampleShops } from '@/sample';
 import type { AppDb } from '@/db/types';
 
-import { usePeriodView, useShopAndPeriod, type ShopAndPeriod } from '../useShopAndPeriod';
-import type { AllShopsPeriodResult } from '@/engine';
+import { useEngineModel, useEngineModelFor, usePeriodView, useShopAndPeriod, type ShopAndPeriod } from '../useShopAndPeriod';
+import type { AllShopsPeriodResult, EngineModel } from '@/engine';
 
 jest.mock('expo-sqlite', () => ({ addDatabaseChangeListener: jest.fn() }));
 jest.mock('@/db/client', () => {
@@ -30,9 +30,12 @@ describe('useShopAndPeriod / usePeriodView', () => {
     const [ww, sb] = loadSampleShops(db);
     let sp: ShopAndPeriod | undefined;
     let view: AllShopsPeriodResult | undefined;
+    const models: EngineModel[] = [];
     function Probe() {
       sp = useShopAndPeriod();
       view = usePeriodView().view;
+      // B-14: one model for every scope and shop.
+      models.push(useEngineModel('selected').model, useEngineModel('all').model, useEngineModelFor([sb]).model);
       return null;
     }
     const root = createRoot();
@@ -59,6 +62,8 @@ describe('useShopAndPeriod / usePeriodView', () => {
     expect(sp?.isAll).toBe(true);
     expect(sp?.shopIds).toEqual([ww, sb]);
     expect(view?.listingsNet).toBe(19417);
+    // Changing period (inside this year) and shop never built a second model.
+    expect(new Set(models).size).toBe(1);
     act(() => root.unmount());
   });
 });

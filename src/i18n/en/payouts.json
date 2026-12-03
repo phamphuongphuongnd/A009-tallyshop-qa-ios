@@ -16,6 +16,7 @@
       "held": "Held by Etsy"
     },
     "notPaidOut": "Orders not paid out yet",
+    "showMore": "Show {{count}} more (of {{total}})",
     "orderTitle": "#{{number}} · {{date}}",
     "manualOrder": "Order",
     "status": {
@@ -113,6 +114,7 @@
     "byListing": "By listing",
     "byMonth": "By month",
     "shopLevelAds": "Shop-level ads (no sales in range)",
+    "otherListings": "Other listings ({{count}})",
     "columns": {
       "shop": "Shop",
       "listing": "Listing",

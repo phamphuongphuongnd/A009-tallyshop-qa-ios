@@ -143,3 +143,16 @@ describe('dates', () => {
     expect(rangeOrderError(null, '2026-11-01')).toBe(false);
   });
 });
+
+describe('tab bar at large text (B-08)', () => {
+  // TabBar.tsx imports lucide (ESM) → load only the pure helper through jest.requireActual of a stubbed module.
+  jest.mock('lucide-react-native', () => ({}));
+  const { tabBarHeight, TAB_LABEL_MAX_SCALE } = jest.requireActual('../TabBar') as typeof import('../TabBar');
+  it('labels grow at most ×1.3 and the bar grows with them', () => {
+    expect(TAB_LABEL_MAX_SCALE).toBe(1.3);
+    expect(tabBarHeight(1, 62)).toBe(62);
+    expect(tabBarHeight(0.8, 62)).toBe(62);
+    expect(tabBarHeight(1.3, 62)).toBe(66);
+    expect(tabBarHeight(2, 62)).toBe(66);
+  });
+});

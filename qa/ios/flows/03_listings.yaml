@@ -4,7 +4,7 @@ name: 03_listings
 # S-06 + S-07 (§8.4): Cedar & Smoke net −$50.21, ROAS 1.90× < break-even 3.54×.
 # Gap review: S-07 "See all" → S-10 chip "Orders of: Cedar & Smoke…", ✕ clears it.
 - runFlow: common/launch.yaml
-- tapOn: "Listings, tab.*"
+- tapOn: "Listings(, tab.*)?"
 - extendedWaitUntil:
     visible: "Search listings"
     timeout: 10000
@@ -19,7 +19,7 @@ name: 03_listings
       text: ".*50\\.21.*"
     timeout: 15000
 - takeScreenshot: ${LANE}_03b_cedar_card
-- tapOn: "Cedar & Smoke Candle 12 oz.*"
+- tapOn: ".*Cedar & Smoke Candle 12 oz.*"
 - extendedWaitUntil:
     visible: ".*1\\.90×.*"
     timeout: 10000
@@ -33,6 +33,7 @@ name: 03_listings
     element:
       text: "See all"
     timeout: 20000
+    direction: UP
 - takeScreenshot: ${LANE}_03e_detail_orders
 - tapOn: "See all"
 - extendedWaitUntil:

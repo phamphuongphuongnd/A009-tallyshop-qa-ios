@@ -9,7 +9,7 @@ import { csvAmount, formatLongDate, formatMoney } from '@/pdf/format';
 import { escapeHtml, pdfShell } from '@/pdf/shell';
 
 import { csvNum, toCsv, type CsvCell, type CsvNumber } from './csv';
-import type { ReportFormat, ReportListingRow, ReportView } from './reportView';
+import { listingTable, type ReportFormat, type ReportListingRow, type ReportView } from './reportView';
 
 export interface ReportFile {
   name: string;
@@ -198,7 +198,9 @@ function listingsTable(view: ReportView): string {
     [col('adSpend'), true] as const,
     [col('net'), true] as const,
   ];
-  return `<h2>${e(t('payouts:s21.byListing'))}</h2><table><thead><tr>${head.map(([h, n]) => th(h, n)).join('')}</tr></thead><tbody>${view.listings
+  const table = listingTable(view);
+  const rows = [...table.rows, ...(table.other ? [table.other] : [])];
+  return `<h2>${e(t('payouts:s21.byListing'))}</h2><table><thead><tr>${head.map(([h, n]) => th(h, n)).join('')}</tr></thead><tbody>${rows
     .map((r) => listingRow(view, r))
     .join('')}</tbody></table>`;
 }

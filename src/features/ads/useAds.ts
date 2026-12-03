@@ -7,6 +7,7 @@ import { db } from '@/db/client';
 import { getSetting, updateSettings } from '@/db/repos/settings';
 import type { AdEntry as DbAdEntry } from '@/db/types';
 import { useLive } from '@/db/useLive';
+import { memoForModel } from '@/state/engineCache';
 import { useEngineModelFor, usePeriodView } from '@/state/useShopAndPeriod';
 
 import {
@@ -28,7 +29,9 @@ export function useAdsView() {
   const { model, view, sp } = usePeriodView();
   const helpSeen = useLive(() => getSetting(db, 'adsHelpSeen'), [], ['settings']);
   return {
-    vm: buildAdsView(model, view, { today: sp.today, showShop: sp.isAll, shops: sp.shops, helpSeen }),
+    vm: memoForModel(model, ['ads', sp.shopIds.join(','), sp.period.from, sp.period.to, sp.today, sp.isAll, helpSeen].join('|'), () =>
+      buildAdsView(model, view, { today: sp.today, showShop: sp.isAll, shops: sp.shops, helpSeen }),
+    ),
     sp,
     closeHelp: () => updateSettings(db, { adsHelpSeen: true }),
     /** Swipe delete a group; keep the rows for the Undo snackbar. */

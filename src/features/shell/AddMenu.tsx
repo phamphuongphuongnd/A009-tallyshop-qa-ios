@@ -8,6 +8,7 @@ import { routes } from '@/routes';
 import { router } from '@/services/router';
 import { useShopAndPeriod, type ShopAndPeriod } from '@/state/useShopAndPeriod';
 import { useTheme } from '@/theme';
+import { FAB_MARGIN } from './snackOffset';
 import { Fab, IconAds, IconImport, IconListings, IconOrders, IconPayouts, IconPlus, ListGroup, ListRow, Sheet, type IconComponent } from '@/ui';
 
 export type AddAction = 'addOrder' | 'importCsv' | 'addAdSpend' | 'addDeposit' | 'newListing';
@@ -46,7 +47,7 @@ export const FAB_SPACE = 96;
  * Floating "+" (§4) with its menu: Add order · Import CSV · Add ad spend · Add deposit · New listing. In All shops the
  * menu then asks "Which shop?" before opening the form for that shop (route param `shopId`). Place it as the last
  * child of the tab screen's root (absolute, bottom-right); leave `FAB_SPACE` at the bottom of the scroll content and
- * call `useSnackbarOffset(FAB_SPACE - 16)` so Undo stays clear of it.
+ * call `useSnackbarAboveFab()` so Undo stays above it (B-05).
  */
 export function AddMenu({ sp: given }: { sp?: ShopAndPeriod }) {
   const own = useShopAndPeriod();
@@ -71,7 +72,7 @@ export function AddMenu({ sp: given }: { sp?: ShopAndPeriod }) {
 
   return (
     <>
-      <View style={[styles.fab, { right: 16, bottom: 16, width: size.fab }]} pointerEvents="box-none">
+      <View style={[styles.fab, { right: FAB_MARGIN, bottom: FAB_MARGIN, width: size.fab }]} pointerEvents="box-none">
         <Fab icon={IconPlus} accessibilityLabel={t('profit:addMenu.fab')} onPress={() => setOpen(true)} />
       </View>
       <Sheet visible={open} onClose={close} title={pending ? t('profit:addMenu.whichShop') : t('profit:addMenu.title')}>

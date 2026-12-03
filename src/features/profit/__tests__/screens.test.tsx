@@ -56,6 +56,10 @@ import AdSpendEditorScreen from '../../ads/screens/AdSpendEditorScreen';
 import { listAdEntries } from '@/db/repos/entries';
 // eslint-disable-next-line import/first
 import { listListings } from '@/db/repos/listings';
+// eslint-disable-next-line import/first
+import { SwipeRow } from '../components/SwipeRow';
+// eslint-disable-next-line import/first
+import { Text } from 'react-native';
 
 const db = mockedDb as AppDb;
 let ww = 0;
@@ -305,6 +309,9 @@ describe('S-16 Ad spend editor', () => {
     mockParams.current = { shopId: String(ww), listingId: String(listingIdOf('Cedar')) };
     const s = textOf(await render(<AdSpendEditorScreen />));
     for (const w of ['Ad spend', 'Dec 1, 2026', 'Dec 2, 2026', 'Cedar & Smoke Candle 12 oz', 'Add listing']) expect(s).toContain(w);
+    // B-04: a valid range shows the help line only, not the 93-day error.
+    expect(s).toContain('Up to 93 days — the longest range Etsy Ads shows.');
+    expect(s).not.toContain('Choose 93 days or less');
     mockParams.current = {};
   });
 
@@ -314,5 +321,19 @@ describe('S-16 Ad spend editor', () => {
     const s = textOf(await render(<AdSpendEditorScreen />));
     expect(s).toContain('Which shop?');
     expect(s).toContain('Second Bloom Vintage');
+  });
+});
+
+describe('SwipeRow (B-01)', () => {
+  it('row slides on a solid background; the action panel is hidden at rest', async () => {
+    const r = await render(
+      <SwipeRow actionLabel="Delete deposit" destructive onAction={() => undefined}>
+        <Text>Row</Text>
+      </SwipeRow>,
+      'dark',
+    );
+    const json = JSON.stringify(r.container.toJSON());
+    expect(json).toContain('"opacity":0');
+    expect(json).toMatch(/"backgroundColor":"#[0-9A-Fa-f]{6}"/);
   });
 });

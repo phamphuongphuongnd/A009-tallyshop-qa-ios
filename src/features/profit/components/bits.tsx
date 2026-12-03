@@ -2,8 +2,8 @@
  * Small pieces shared by the 2C screens: period pill (detail headers), filter chip, error boundary ("Something went
  * wrong reading your data." [Try again]), screen frame.
  */
-import { Component, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Component, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { t } from '@/i18n';
@@ -87,6 +87,37 @@ export function GuideLink({ slug }: { slug: GuideSlug }) {
   );
 }
 
+/**
+ * Horizontal row of filter chips that keeps the selected chip in view (B-06: "Needs unit cost" opened from S-14d sat
+ * off the right edge). Scrolls when the selection changes and when the selected chip is first laid out.
+ */
+export function ChipRow<K extends string>({ items, selected, onSelect }: { items: readonly { key: K; label: string }[]; selected: K; onSelect: (k: K) => void }) {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const xs = useRef(new Map<string, number>());
+  const reveal = (k: string) => {
+    const x = xs.current.get(k);
+    if (x !== undefined) scroll.current?.scrollTo({ x: Math.max(0, x - 16), animated: true });
+  };
+  useEffect(() => {
+    reveal(selected);
+  }, [selected]);
+  return (
+    <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      {items.map((it) => (
+        <View
+          key={it.key}
+          onLayout={(e) => {
+            xs.current.set(it.key, e.nativeEvent.layout.x);
+            if (it.key === selected) reveal(it.key);
+          }}
+        >
+          <FilterChip label={it.label} selected={it.key === selected} onPress={() => onSelect(it.key)} />
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
 interface BoundaryState {
   error: boolean;
   attempt: number;
@@ -122,5 +153,6 @@ const styles = StyleSheet.create({
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingLeft: 12, paddingRight: 8 },
   chip: { minHeight: 36, paddingHorizontal: 14, borderWidth: 1, justifyContent: 'center' },
   err: { paddingTop: 12 },
+  chips: { gap: 8, paddingHorizontal: 16 },
   guide: { alignItems: 'flex-start' },
 });

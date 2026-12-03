@@ -1,6 +1,6 @@
 /**
  * DB → engine model without the shared cache (Jest fixtures pass `makeTestDb()`). Screens use `useEngineModel` /
- * `cachedEngineModel` from `@/state` instead (one model per data version, shared by every tab).
+ * `useSharedModel` / `useEngineModel` from `@/state` instead (one model for every shop per data version).
  */
 import { loadEngineData } from '@/db/toEngine';
 import type { AppDb } from '@/db/types';

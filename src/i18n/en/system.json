@@ -142,6 +142,7 @@
       "reading": "Reading the backup…",
       "checking": "Checking the backup…",
       "restoring": "Restoring…",
+      "restoringPct": "Restoring… {{pct}}%",
       "writing": "Saving…"
     },
     "errors": {
@@ -160,7 +161,20 @@
   },
   "s24": {
     "title": "App lock",
-    "switch": "Require Face ID / fingerprint to open",
+    "switchBy": {
+      "ios": {
+        "face": "Require Face ID to open",
+        "fingerprint": "Require Touch ID to open",
+        "other": "Require Face ID or Touch ID to open"
+      },
+      "android": {
+        "face": "Require face unlock to open",
+        "fingerprint": "Require fingerprint to open",
+        "iris": "Require iris unlock to open",
+        "faceOrFingerprint": "Require fingerprint or face unlock to open",
+        "other": "Require biometric unlock to open"
+      }
+    },
     "switchPin": "Require app PIN to open",
     "lockAfterTitle": "Lock after",
     "lockAfter": {
@@ -186,7 +200,9 @@
     "prompt": "Unlock Tallyshop",
     "hint": {
       "face": "Use Face ID to see your numbers.",
+      "faceAndroid": "Use face unlock to see your numbers.",
       "fingerprint": "Use your fingerprint to see your numbers.",
+      "fingerprintIos": "Use Touch ID to see your numbers.",
       "iris": "Use iris unlock to see your numbers.",
       "faceOrFingerprint": "Use your face or fingerprint to see your numbers.",
       "biometric": "Unlock to see your numbers.",

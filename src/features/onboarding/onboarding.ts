@@ -83,10 +83,20 @@ export function chooseSampleShops(db: AppDb): { shopIds: number[]; next: Href } 
   return { shopIds, next: routes.overview() };
 }
 
-/** S-02 first-shop "Back" (2A): onboarding again, page 3. */
+let resumeAtLastPage = false;
+
+/** S-02 first-shop "Back" (2A's ‹, Android Back): onboarding again, page 3 (B-10). */
 export function backToOnboarding(db: AppDb): Href {
   updateSettings(db, { onboarded: false });
+  resumeAtLastPage = true;
   return routes.onboarding();
+}
+
+/** Page S-01 opens on: page 3 once after leaving the first-shop S-02, else page 1. */
+export function takeOnboardingStartPage(): OnboardingPage {
+  const page = resumeAtLastPage ? LAST : 0;
+  resumeAtLastPage = false;
+  return page;
 }
 
 const FIRST_SHOP_PATH = '/shops/new';
@@ -97,6 +107,15 @@ const FIRST_SHOP_PATH = '/shops/new';
  */
 export function firstShopBackLeaves(gate: AppGate, pathname: string): boolean {
   return gate !== 'app' && pathname === FIRST_SHOP_PATH;
+}
+
+/**
+ * Back on the first-shop S-02 popped it to the tabs left underneath (`initialRouteName: '(tabs)'`) — the navigator took
+ * the Back press before our handler, and the gate would push S-02 straight back ("Back ignored", B-10). Treat that
+ * move as leaving S-02: S-01 page 3. Guide pages opened from S-02 are not leaving it.
+ */
+export function leftFirstShopByBack(gate: AppGate, from: string | null, to: string): boolean {
+  return gate === 'first_shop' && from === FIRST_SHOP_PATH && to !== FIRST_SHOP_PATH && to !== '/onboarding' && !ALWAYS_OPEN.some((r) => r.test(to));
 }
 
 /** Paths open in every gate state (S-02 links to Offsite Ads in the Guide; the Guide links to Legal). */

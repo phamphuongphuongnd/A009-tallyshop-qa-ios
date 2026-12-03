@@ -4,7 +4,7 @@ name: 08_import_csv
 # S-14 with the iOS Files picker: run-ios.sh copied src/csv/__fixtures__/*.csv into "On My iPhone". The Order Items
 # fixture is the sample's own November → the preview says the orders are already in Tallyshop (or nothing new).
 - runFlow: common/launch.yaml
-- tapOn: "Orders, tab.*"
+- tapOn: "Orders(, tab.*)?"
 - extendedWaitUntil:
     visible: "Search order # or listing"
     timeout: 10000
@@ -30,8 +30,41 @@ name: 08_import_csv
     optional: true
 - waitForAnimationToEnd:
     timeout: 3000
+# iPad: the picker is a popover whose content Maestro can't see (only "Cancel"): tap by position (sidebar "On My
+# iPad", then the 2nd file of the name-sorted grid: deposits, order-items, orders).
+- runFlow:
+    when:
+      notVisible: "willow-wick-order-items-2026-11.*"
+      true: ${LANE.startsWith('ipad')}
+    commands:
+      - tapOn:
+          point: "24%,46%"
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - takeScreenshot: ${LANE}_08c2_ipad_on_my_ipad
+      - tapOn:
+          point: "62%,40%"
 - takeScreenshot: ${LANE}_08c_on_my_iphone
-- tapOn: "willow-wick-order-items-2026-11.*"
+- runFlow:
+    when:
+      visible: "willow-wick-order-items-2026-11.*"
+    commands:
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - tapOn: ".*order-items-2026-11, csv.*"
+      - waitForAnimationToEnd:
+          timeout: 3000
+# Still in the picker (the first tap only focused the item) -> tap the name again, then "Open" if the picker asks.
+- runFlow:
+    when:
+      visible: "willow-wick-order-items-2026-11.*"
+    commands:
+      - tapOn: "willow-wick-order-items-2026-11"
+      - waitForAnimationToEnd:
+          timeout: 3000
+- tapOn:
+    text: "Open"
+    optional: true
 - extendedWaitUntil:
     visible: ".*already in Tallyshop.*|Nothing new to import.*|.*new order.*|.*can't be read.*"
     timeout: 30000

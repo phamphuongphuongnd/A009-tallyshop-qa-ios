@@ -46,6 +46,9 @@ export function startImportSession(o: { shopId: number | null; kind?: CsvKind })
   dispatch({ type: 'init', shopId: o.shopId, kind: o.kind });
 }
 
+/** Two frames: enough for the spinner to show before a synchronous write. */
+const FRAME_MS = 32;
+
 export const importActions = {
   chooseKind: (kind: CsvKind) => dispatch({ type: 'chooseKind', kind }),
   chooseShop: (shopId: number) => dispatch({ type: 'chooseShop', shopId }),
@@ -80,10 +83,16 @@ export const importActions = {
   },
 
   /** S-14c "Import" (or S-14b "Continue" with nothing to match) → true = go to S-14d. */
-  doImport(database: AppDb = db): boolean {
+  async doImport(database: AppDb = db): Promise<boolean> {
     if (!state.preview || working) return false;
     working = true;
     dispatch({ type: 'busy' });
+    // The write holds the JS thread (one transaction): let the button draw its spinner first.
+    await new Promise((r) => setTimeout(r, FRAME_MS));
+    if (!state.preview) {
+      working = false;
+      return false;
+    }
     try {
       dispatch({ type: 'done', result: runImport(database, state.preview, { choices: state.choices, at: nowLocalIso(), today: todayIso() }) });
       return true;
@@ -97,12 +106,12 @@ export const importActions = {
   },
 
   /** S-14b "Continue" → 'match' (S-14c), 'done' (imported, S-14d) or 'failed'. */
-  continueFromPreview(database: AppDb = db): 'match' | 'done' | 'failed' {
+  async continueFromPreview(database: AppDb = db): Promise<'match' | 'done' | 'failed'> {
     if (nextAfterPreview(state) === 'match') {
       dispatch({ type: 'toMatch' });
       return 'match';
     }
-    return importActions.doImport(database) ? 'done' : 'failed';
+    return (await importActions.doImport(database)) ? 'done' : 'failed';
   },
 };
 

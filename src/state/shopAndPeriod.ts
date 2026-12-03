@@ -120,3 +120,12 @@ export function throughMonthFor(period: Period, today: IsoDate): string {
   const b = today.slice(0, 7);
   return a > b ? a : b;
 }
+
+/**
+ * throughMonth of the shared model: the later of the period's last month and December of this year — stable while the
+ * period moves inside this year (changing period never rebuilds the model) and far enough for reports of this year.
+ */
+export function sharedThroughMonth(period: Period, today: IsoDate, atLeast?: string): string {
+  const months = [period.to.slice(0, 7), `${today.slice(0, 4)}-12`, atLeast ?? ''];
+  return months.reduce((a, b) => (b > a ? b : a));
+}

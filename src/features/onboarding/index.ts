@@ -16,8 +16,8 @@ import {
   isLastPage,
   onboardingPageText,
   onboardingReducer,
+  takeOnboardingStartPage,
   type AppGate,
-  type OnboardingPage,
 } from './onboarding';
 
 export { ONBOARDING_PAGES, appGate, onboardingPageText, onboardingReducer, type AppGate, type OnboardingPage } from './onboarding';
@@ -30,7 +30,7 @@ export function useAppGate(): AppGate {
 
 /** S-01 screen state. `finish*` return where to go (`router.replace(next)`), null while busy. */
 export function useOnboardingFlow() {
-  const [page, dispatch] = useReducer(onboardingReducer, 0 as OnboardingPage);
+  const [page, dispatch] = useReducer(onboardingReducer, null, takeOnboardingStartPage);
   const [busy, setBusy] = useState(false);
   return {
     page,

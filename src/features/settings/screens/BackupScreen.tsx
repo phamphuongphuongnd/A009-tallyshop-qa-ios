@@ -43,6 +43,8 @@ export default function BackupScreen() {
   const [ask, setAsk] = useState<PasswordAsk | null>(null);
   const [shared, setShared] = useState<MadeBackup | null>(null);
   const [opened, setOpened] = useState<OpenedBackup | null>(null);
+  /** Rows written so far while restoring (0…1), null otherwise. */
+  const [restorePct, setRestorePct] = useState<number | null>(null);
   const busy = step != null;
 
   const fail = (e: unknown) => {
@@ -153,12 +155,17 @@ export default function BackupScreen() {
     setOpened(null);
     setStep('restoring');
     try {
-      await backupActions.restore(o, (s) => setStep(s));
+      await backupActions.restore(
+        o,
+        (s) => setStep(s),
+        (f) => setRestorePct(f),
+      );
       showSnackbar({ message: t('system:s23.restored') });
     } catch (e) {
       fail(e);
     } finally {
       setStep(null);
+      setRestorePct(null);
     }
   };
 
@@ -189,7 +196,7 @@ export default function BackupScreen() {
       ) : null}
       {error ? <ErrorCard message={error} /> : null}
 
-      <Button block label={busy ? stepText(step) : t('system:s23.backUpNow')} loading={busy} disabled={busy} onPress={onBackUpNow} />
+      <Button block label={busy ? stepText(step, restorePct) : t('system:s23.backUpNow')} loading={busy} disabled={busy} onPress={onBackUpNow} />
 
       <ListGroup>
         <ListRow
@@ -236,8 +243,9 @@ export default function BackupScreen() {
   );
 }
 
-function stepText(step: BackupStep | 'writing' | null): string {
+function stepText(step: BackupStep | 'writing' | null, restorePct: number | null = null): string {
   if (step === 'writing') return t('system:s23.steps.writing');
+  if (step === 'restoring' && restorePct != null) return t('system:s23.steps.restoringPct', { pct: Math.round(restorePct * 100) });
   return step ? backupStepText(step) : '';
 }
 

@@ -45,11 +45,11 @@ export function labels(root: Root): string[] {
 
 type Fiber = { memoizedProps?: Record<string, unknown>; return?: Fiber | null } | null;
 
-function onPressOf(i: TestInstance): (() => void) | undefined {
+function onPressOf(i: TestInstance): (() => unknown) | undefined {
   let f = i.unstable_fiber as Fiber;
   while (f) {
     const p = f.memoizedProps;
-    if (p && typeof p.onPress === 'function') return p.onPress as () => void;
+    if (p && typeof p.onPress === 'function') return p.onPress as () => unknown;
     f = f.return ?? null;
   }
   return undefined;
@@ -64,7 +64,7 @@ export async function press(root: Root, name: string, index = 0) {
   const fn = onPressOf(hit);
   if (!fn) throw new Error(`"${name}" is not pressable`);
   await act(async () => {
-    fn();
+    await fn(); // async handlers (S-14 import) finish inside act
   });
 }
 

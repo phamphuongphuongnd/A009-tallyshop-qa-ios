@@ -211,6 +211,19 @@ describe('S-11 live summary (engine, §8.3)', () => {
     expect(orderFormSummary(sbModel, cheaper, data.summary)!.profitBeforeAdsCents).toBe(-1170);
   });
 
+  it('B-18: an amount error (item discount $999 > $34.00) → the summary is "invalid" (shows "—", not −$965)', () => {
+    const data = loadOrderForEdit(s.db, s.orderId('3409'), TODAY)!;
+    const k = data.values.items[0].key;
+    const bad = run(data.values, { type: 'setItem', key: k, field: 'itemDiscount', value: '999' });
+    const errors = validateOrderForm(bad, { today: TODAY, orderId: s.orderId('3409') }).errors;
+    expect(errors[`items.${k}.itemDiscount`]).toBe("Discount can't be more than the item total.");
+    expect(orderFormSummary(model, bad, data.summary, errors)!.invalid).toBe(true);
+    expect(orderFormSummary(model, { ...data.values, coupon: '1..0' }, data.summary, { coupon: 'x' })!.invalid).toBe(true);
+    // Other errors (no order number taken, a date) don't hide the numbers.
+    expect(orderFormSummary(model, data.values, data.summary, { orderDate: 'x', shopId: 'y' })!.invalid).toBe(false);
+    expect(orderFormSummary(model, data.values, data.summary)!.invalid).toBe(false);
+  });
+
   it('imported order keeps the real processing fee "from Etsy" in the summary', () => {
     const data = loadOrderForEdit(s.db, s.orderId('3401'), TODAY)!;
     const sum = orderFormSummary(model, data.values, { ...data.summary, procFeeActualCents: 117 })!;

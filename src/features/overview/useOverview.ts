@@ -6,6 +6,7 @@ import type { AppDb } from '@/db/types';
 import { useLive } from '@/db/useLive';
 import { readDismissedCards, saveDismissedCards } from '@/state/shopAndPeriodStore';
 import { todayIso } from '@/state/today';
+import { memoForModel } from '@/state/engineCache';
 import { usePeriodView } from '@/state/useShopAndPeriod';
 
 import { buildOverview, dismissCard, type ReminderKind } from './overview';
@@ -32,16 +33,12 @@ export function useOverview() {
   const key = sp.shopIds.join(',');
   const lastImport = useLive(() => lastImportAt(db, sp.shopIds), [key], ['imports']);
   const backup = useBackupReminder();
-  const vm = buildOverview(model, view, {
-    today: sp.today,
-    previous: sp.previous,
-    isAll: sp.isAll,
-    shops: sp.shops,
-    dismissed,
-    lastImportAt: lastImport,
-    // 2E's rule (last backup > 30 days, or 30 days after the first real shop when never backed up; its own snooze).
-    backup: backup.show ? { daysAgo: backup.days } : null,
-  });
+  // 2E's rule (last backup > 30 days, or 30 days after the first real shop when never backed up; its own snooze).
+  const backupCard = backup.show ? { daysAgo: backup.days } : null;
+  const memoKey = ['ov', key, sp.period.from, sp.period.to, sp.today, sp.isAll, JSON.stringify(dismissed), lastImport, backupCard?.daysAgo ?? 'none'].join('|');
+  const vm = memoForModel(model, memoKey, () =>
+    buildOverview(model, view, { today: sp.today, previous: sp.previous, isAll: sp.isAll, shops: sp.shops, dismissed, lastImportAt: lastImport, backup: backupCard }),
+  );
   // ✕ on the backup card = 2E's "Later" (same 7-day snooze as on S-23), the others hide through dismissedCards.
   const dismiss = (id: ReminderKind) => (id === 'backup' ? backup.later() : dismissReminder(db, id, sp.today));
   return { vm, sp, model, dismiss };

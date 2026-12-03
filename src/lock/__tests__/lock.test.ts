@@ -232,10 +232,40 @@ describe('lock controller', () => {
   it('PIN pad: right PIN unlocks, 5 wrong ones block', async () => {
     const store = createLockStore({ ...INITIAL_LOCK, locked: true });
     const s = { appPinHash: await hashPin('1357', SALT, 1000) };
-    for (let i = 0; i < 5; i++) expect(await unlockWithPin('0000', s, 1000, store)).toBe('wrong');
+    for (let i = 0; i < 4; i++) expect(await unlockWithPin('0000', s, 1000, store)).toBe('wrong');
+    // The 5th wrong PIN starts the wait and says so at once (B-07).
+    expect(await unlockWithPin('0000', s, 1000, store)).toBe('blocked');
+    expect(store.get().pinBlockedUntil).toBe(31_000);
     expect(await unlockWithPin('1357', s, 2000, store)).toBe('blocked');
     expect(await unlockWithPin('1357', s, 31_001, store)).toBe('success');
     expect(store.get().locked).toBe(false);
+  });
+
+  it('B-07: counts every wrong PIN once — 5 → 30 s, 6 → 60 s; the wait starts when the slow check ends', async () => {
+    const store = createLockStore({ ...INITIAL_LOCK, locked: true });
+    const s = { appPinHash: await hashPin('1357', SALT, 1000) };
+    let t = 0;
+    const clock = () => t;
+    for (let i = 1; i <= 4; i++) {
+      t = i * 1000;
+      expect(await unlockWithPin('0000', s, clock, store)).toBe('wrong');
+    }
+    expect(store.get().pinFailures).toBe(4);
+    t = 10_000;
+    const fifth = unlockWithPin('0000', s, clock, store);
+    // A second submit while the first is still being checked is ignored, not counted.
+    expect(await unlockWithPin('0000', s, clock, store)).toBe('busy');
+    t = 14_000; // the hash check took 4 s
+    expect(await fifth).toBe('blocked');
+    expect(store.get().pinFailures).toBe(5);
+    expect(store.get().pinBlockedUntil).toBe(44_000); // full 30 s from when "wrong" was known
+    t = 43_999;
+    expect(await unlockWithPin('1357', s, clock, store)).toBe('blocked');
+    expect(store.get().pinFailures).toBe(5); // blocked tries are not checked or counted
+    t = 44_000;
+    expect(await unlockWithPin('0000', s, clock, store)).toBe('blocked');
+    expect(store.get().pinFailures).toBe(6);
+    expect(store.get().pinBlockedUntil).toBe(104_000); // 60 s
   });
 
   it('withLockSuspended resumes even when the sheet throws', async () => {

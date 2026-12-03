@@ -7,6 +7,8 @@ import { readShopSelection } from '@/state/shopAndPeriodStore';
 import {
   appGate,
   firstShopBackLeaves,
+  leftFirstShopByBack,
+  takeOnboardingStartPage,
   gateRedirect,
   backToOnboarding,
   chooseSampleShops,
@@ -107,5 +109,26 @@ describe('root redirect', () => {
     expect(firstShopBackLeaves('first_shop', '/guide/offsite-ads')).toBe(false); // Guide opened from S-02 → back to S-02
     expect(firstShopBackLeaves('app', '/shops/new')).toBe(false); // "Add shop" later: a normal pushed screen
     expect(firstShopBackLeaves('onboarding', '/onboarding')).toBe(false);
+  });
+});
+
+describe('B-10 Back from the first-shop S-02', () => {
+  beforeEach(() => void takeOnboardingStartPage()); // earlier tests left S-02 too
+  it('S-01 opens on page 3 once after leaving S-02, page 1 otherwise', () => {
+    const db = makeTestDb();
+    expect(takeOnboardingStartPage()).toBe(0);
+    chooseSetUpShop(db);
+    expect(backToOnboarding(db)).toBe('/onboarding');
+    expect(takeOnboardingStartPage()).toBe(2);
+    expect(takeOnboardingStartPage()).toBe(0);
+  });
+
+  it('S-02 popped to the tabs by the navigator counts as leaving it', () => {
+    expect(leftFirstShopByBack('first_shop', '/shops/new', '/')).toBe(true);
+    expect(leftFirstShopByBack('first_shop', '/shops/new', '/guide/offsite-ads')).toBe(false); // Guide link on S-02
+    expect(leftFirstShopByBack('first_shop', '/guide/offsite-ads', '/shops/new')).toBe(false);
+    expect(leftFirstShopByBack('first_shop', '/shops/new', '/onboarding')).toBe(false); // its ‹ already did it
+    expect(leftFirstShopByBack('first_shop', null, '/')).toBe(false); // app start: the gate sends to S-02
+    expect(leftFirstShopByBack('app', '/shops/new', '/')).toBe(false); // first shop saved
   });
 });

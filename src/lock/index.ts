@@ -5,8 +5,9 @@
  *   wrap the stack in `lockShieldA11y(locked || cover)`, draw the lock screen over it while
  *   `isLockVisible(onboarded, locked)`, and a plain logo cover while `cover` (app switcher).
  */
+import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { nativeRng } from '@/backup/native';
 import { db, useLive } from '@/db';
@@ -17,6 +18,7 @@ import * as A from './actions';
 import { lockStore, unlockSeller, unlockWithPin } from './controller';
 import { privacyCoverVisible, unlockMethod, type AuthCapability, type BiometricKind, type LockAfter, type UnlockMethod } from './lock';
 import { expoAuthAdapter } from './native';
+import { applyRecentsHiding, type RecentsPort } from './recents';
 
 export {
   LOCK_AFTER_OPTIONS,
@@ -104,11 +106,14 @@ export function useAppLockGate(): { locked: boolean; pinBlockedUntil: number } {
   return { locked: state.locked, pinBlockedUntil: state.pinBlockedUntil };
 }
 
+/** `modules/system-bars` (Android only). */
+const recentsPort: RecentsPort | null =
+  Platform.OS === 'android' ? requireOptionalNativeModule<RecentsPort>('TallyshopSystemBars') : null;
+
 /**
  * true while App lock is on and the app is not in front (inactive / background): the root layout draws a plain cover
- * so the app switcher shows no numbers. TODO(merge 2E): on Android the recents thumbnail can be taken before React
- * re-renders — a sure hide needs FLAG_SECURE (native module or expo-screen-capture, not installed); reported to the
- * coordinator.
+ * so the app switcher shows no numbers (iOS). Android also hides the Recents thumbnail natively while App lock is on
+ * (B-03, ./recents.ts) — re-applied when the app comes back (a recreated activity starts with it shown).
  */
 export function usePrivacyCover(): boolean {
   'use no memo';
@@ -118,6 +123,13 @@ export function usePrivacyCover(): boolean {
     const sub = AppState.addEventListener('change', setAppState);
     return () => sub.remove();
   }, []);
+  useEffect(() => {
+    void applyRecentsHiding(recentsPort, appLock);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void applyRecentsHiding(recentsPort, appLock);
+    });
+    return () => sub.remove();
+  }, [appLock]);
   return privacyCoverVisible(appLock, appState);
 }
 

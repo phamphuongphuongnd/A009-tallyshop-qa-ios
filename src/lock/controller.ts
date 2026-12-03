@@ -74,20 +74,41 @@ export async function unlockSeller(
   return r;
 }
 
-export type PinOutcome = 'success' | 'wrong' | 'blocked';
+/**
+ * 'blocked' = no PIN accepted until `pinBlockedUntil` — also the answer to the wrong PIN that starts the wait (5th in a
+ * row), so the pad shows "Too many tries…" at once instead of "Wrong PIN." (B-07). 'busy' = a PIN is still being
+ * checked (double tap / keyboard Done + button): not checked, not counted.
+ */
+export type PinOutcome = 'success' | 'wrong' | 'blocked' | 'busy';
 
-/** PIN pad submit. Wrong PINs in a row block entry for a while (`pinBlockedUntil`, shown as a countdown). */
+const checking = new WeakSet<LockStore>();
+
+/**
+ * PIN pad submit. Wrong PINs in a row block entry for a while (`pinBlockedUntil`, shown as a countdown). The wait is
+ * timed from when the wrong PIN is known (after the slow hash check), so the seller sees the full 30 s (B-07).
+ * `now`: a clock, or a fixed time (tests).
+ */
 export async function unlockWithPin(
   pin: string,
   settings: Pick<AppSettings, 'appPinHash'>,
-  now: number = Date.now(),
+  now: number | (() => number) = Date.now,
   store: LockStore = lockStore,
 ): Promise<PinOutcome> {
-  if (store.get().pinBlockedUntil > now) return 'blocked';
-  if (await verifyPin(pin, settings.appPinHash)) {
+  const clock = typeof now === 'number' ? () => now : now;
+  if (checking.has(store)) return 'busy';
+  if (store.get().pinBlockedUntil > clock()) return 'blocked';
+  checking.add(store);
+  let ok: boolean;
+  try {
+    ok = await verifyPin(pin, settings.appPinHash);
+  } finally {
+    checking.delete(store);
+  }
+  if (ok) {
     store.dispatch({ type: 'unlocked' });
     return 'success';
   }
-  store.dispatch({ type: 'pin_failed', now });
-  return 'wrong';
+  const at = clock();
+  store.dispatch({ type: 'pin_failed', now: at });
+  return store.get().pinBlockedUntil > at ? 'blocked' : 'wrong';
 }

@@ -190,9 +190,6 @@ function Editor({ initial, editing }: { initial: () => AdDraft; editing?: boolea
             help={t('profit:s16.rangeHelp', { days: MAX_AD_RANGE_DAYS })}
             error={err.from ?? err.to ?? null}
           />
-          <Txt variant="caption" color="inkMuted">
-            {t('profit:s16.errors.tooLong', { days: MAX_AD_RANGE_DAYS })}
-          </Txt>
           <SegmentedControl<AdMode>
             segments={[
               { value: 'byListing', label: t('profit:s16.byListing') },
