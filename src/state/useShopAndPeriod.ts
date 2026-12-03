@@ -151,7 +151,7 @@ export function useWarmPeriodViews(
   o: { presets?: readonly PeriodPreset[]; owner?: string; priority?: number; delayMs?: number } = {},
 ): void {
   'use no memo';
-  const { presets = COMMON_PRESETS, owner = 'periodViews', priority = 1, delayMs = 800 } = o;
+  const { presets = COMMON_PRESETS, owner = 'periodViews', priority = 1, delayMs = 1500 } = o;
   const shops = sp.shopIds.join(',');
   const key = [shops, sp.period.from, sp.period.to, sp.today, presets.join(',')].join('|');
   useEffect(() => {

@@ -4,7 +4,7 @@ import { createShop, listShops } from '@/db/repos/shops';
 import { makeTestDb } from '@/db/testing/testDb';
 import { loadSampleShops } from '@/sample';
 
-import { bulkReplaceAllData, dumpRowCount, rawOf } from '../bulkRestore';
+import { bulkReplaceAllData, dumpRowCount, fastDumpAll, rawOf, sqlLiteral, type RawSqlite } from '../bulkRestore';
 
 /** §8 sample shops with every table in use (booleans, JSON settings, nullable columns). */
 function sampleDump(): DataDump {
@@ -77,5 +77,79 @@ describe('B-13 restore bulk writer', () => {
     for (const t of TABLE_NAMES) expect(after[t]).toEqual(before[t]);
     // The connection is usable again (no transaction left open).
     expect(() => createShop(b, { name: 'Next', trackFrom: '2026-01-01' })).not.toThrow();
+  });
+
+  it('literals: integers and quoted text only; anything else is bound', () => {
+    expect(sqlLiteral(null)).toBe('NULL');
+    expect(sqlLiteral(-42)).toBe('-42');
+    expect(sqlLiteral(true)).toBe('1');
+    expect(sqlLiteral(12n)).toBe('12');
+    expect(sqlLiteral("it's")).toBe("'it''s'");
+    expect(sqlLiteral(1.5)).toBeNull();
+    expect(sqlLiteral(Number.NaN)).toBeNull();
+    expect(sqlLiteral(2 ** 60)).toBeNull();
+    expect(sqlLiteral('a\u0000b')).toBeNull();
+    expect(sqlLiteral(new Uint8Array([1]))).toBeNull();
+  });
+
+  it('hard text survives exactly (quotes, SQL, unicode, emoji, newlines, backslashes, NUL)', async () => {
+    const nasty = [
+      "Bob's \"Shop\"",
+      "x'); DROP TABLE shops; --",
+      "''''",
+      'Tiệm gốm Hà Nội 🏺 ü ß 中文',
+      'line1\nline2\r\n\ttab',
+      'C:\\path\\to\\%_?',
+      'a\u0000b',
+      '?',
+      '',
+    ];
+    const src = makeTestDb();
+    for (const name of nasty) createShop(src, { name, trackFrom: '2026-01-01' });
+    const dump = dumpAll(src);
+    const b = makeTestDb();
+    const stats = await bulkReplaceAllData(rawOf(b), dump, undefined, false);
+    expect(listShops(b).map((s) => s.name).sort()).toEqual([...nasty].sort());
+    for (const t of TABLE_NAMES) expect(dumpAll(b)[t]).toEqual(dump[t]);
+    // Only the text with NUL went as a bound value.
+    expect(stats.bound).toBe(1);
+  });
+
+  it('one INSERT per ≤500 rows per table, nothing bound for normal data (native calls, B-17 round 5)', async () => {
+    const dump = scaled(sampleDump(), 60);
+    const b = makeTestDb();
+    const raw = rawOf(b);
+    let runs = 0;
+    const counting: RawSqlite = { ...raw, run: (sql, p) => (runs++, raw.run(sql, p)) };
+    const stats = await bulkReplaceAllData(counting, dump, undefined, false);
+    const rows = dumpRowCount(dump);
+    const tables = TABLE_NAMES.filter((t) => (dump[t] ?? []).length).length;
+    expect(stats.bound).toBe(0);
+    expect(runs).toBe(stats.statements);
+    expect(stats.statements).toBeLessThanOrEqual(Math.ceil(rows / 500) + tables * 2);
+    expect(stats.statements).toBeLessThan(rows / 50);
+  });
+
+  it('backup read: one JSON text per table gives exactly dumpAll; without JSON the row read does too', () => {
+    const db = makeTestDb();
+    loadSampleShops(db);
+    createShop(db, { name: "Bob's 🏺 \"x\"\n", trackFrom: '2026-01-01' });
+    const want = dumpAll(db);
+    const raw = rawOf(db);
+    const sqls: string[] = [];
+    const spy: RawSqlite = { ...raw, all: (sql) => (sqls.push(sql), raw.all(sql)) };
+    const got = fastDumpAll(spy);
+    for (const t of TABLE_NAMES) expect(got[t]).toEqual(want[t]);
+    expect(sqls).toHaveLength(TABLE_NAMES.length);
+    expect(sqls.every((q) => q.includes('json_group_array'))).toBe(true);
+    const noJson: RawSqlite = {
+      ...raw,
+      all: (sql) => {
+        if (sql.includes('json_')) throw new Error('no such function: json_array');
+        return raw.all(sql);
+      },
+    };
+    const old = fastDumpAll(noJson);
+    for (const t of TABLE_NAMES) expect(old[t]).toEqual(want[t]);
   });
 });

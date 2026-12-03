@@ -31,7 +31,7 @@ export default function PeriodPickerScreen() {
   return (
     <SheetRoot id="S-05">
       <SheetSurface title={t('profit:s05.title')} action={{ label: t('common:actions.done'), onPress: close }} style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
-        <ScrollView bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+        <ScrollView bounces={false} style={styles.scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
           <ListGroup>
             {p.rows.map((r) => (
               <ListRow
@@ -96,6 +96,8 @@ function SheetRoot({ id, children }: { id: string; children: ReactNode }) {
 }
 
 const styles = StyleSheet.create({
+  // B-107: the sheet is full height from 130 % text; the scroll area shrinks to the sheet instead of growing past it.
+  scroll: { flexGrow: 0, flexShrink: 1 },
   body: { paddingHorizontal: 16, paddingBottom: 8, gap: 12 },
   custom: { gap: 12 },
   shared: { textAlign: 'center' },

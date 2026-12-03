@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.mandaglobalvn.tallyshop'
+version = '0.1.0'
+
+android {
+  namespace "com.mandaglobalvn.tallyshop.profiler"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  // com.facebook.hermes.instrumentation.HermesSamplingProfiler (JNI in libhermestooling.so, release builds too).
+  implementation 'com.facebook.react:react-android'
+}

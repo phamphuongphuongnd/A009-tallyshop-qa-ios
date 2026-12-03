@@ -5,13 +5,17 @@
  *   - pauses on any touch on a screen (`notifyInteraction`, from ScreenFrame / the S-05 sheet) and resumes after
  *     QUIET_MS without one — a task already running cannot be cut, so tasks are kept to one view each,
  *   - never runs while the app is in the background,
- *   - drops an owner's old tasks when the owner re-queues (new shop / period / data).
+ *   - drops an owner's old tasks when the owner re-queues (new shop / period / data),
+ *   - B-35: holds everything until the app's first numbers are on screen (`releaseIdleQueue()`, Overview with its
+ *     startup mark 'numbers'), so no work ahead competes with the cold start; HOLD_FALLBACK_MS after the first task
+ *     is queued it starts anyway (a start on another screen).
  */
 import { AppState, type AppStateStatus } from 'react-native';
 
 export const QUIET_MS = 1000;
 /** Breathing room between two tasks (a tap that arrives meanwhile is handled first). */
 export const GAP_MS = 30;
+export const HOLD_FALLBACK_MS = 8000;
 
 export interface IdleTask {
   /** Who queued it; `replaceIdleTasks(owner, …)` drops the owner's previous tasks. */
@@ -26,6 +30,8 @@ let queue: IdleTask[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 let quietUntil = 0;
 let active = true;
+let held = true;
+let holdTimer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
 const order = new WeakMap<IdleTask, number>();
 
@@ -43,6 +49,10 @@ function stop() {
 function schedule(delay: number) {
   stop();
   if (queue.length === 0 || !active) return;
+  if (held) {
+    holdTimer ??= setTimeout(releaseIdleQueue, HOLD_FALLBACK_MS);
+    return;
+  }
   timer = setTimeout(tick, Math.max(0, delay));
 }
 
@@ -74,6 +84,15 @@ export function replaceIdleTasks(owner: string, tasks: { priority: number; run: 
   schedule(Math.max(0, Math.min(...queue.map((t) => Math.max(t.notBefore, quietUntil))) - Date.now()));
 }
 
+/** The app's first numbers are on screen (cold start done): queued work may start. Idempotent. */
+export function releaseIdleQueue(): void {
+  if (holdTimer !== undefined) clearTimeout(holdTimer);
+  holdTimer = undefined;
+  if (!held) return;
+  held = false;
+  schedule(GAP_MS);
+}
+
 /** Drop `owner`'s queued tasks (screen gone). */
 export function cancelIdleTasks(owner: string): void {
   queue = queue.filter((t) => t.owner !== owner);
@@ -88,13 +107,16 @@ export function notifyInteraction(): void {
 
 /** Tests only. */
 export function idleQueueState() {
-  return { length: queue.length, owners: queue.map((t) => t.owner), active, scheduled: timer !== undefined };
+  return { length: queue.length, owners: queue.map((t) => t.owner), active, held, scheduled: timer !== undefined };
 }
 
 /** Tests only. */
-export function resetIdleQueue() {
+export function resetIdleQueue(o: { held?: boolean } = {}) {
   stop();
+  if (holdTimer !== undefined) clearTimeout(holdTimer);
+  holdTimer = undefined;
   queue = [];
   quietUntil = 0;
   active = true;
+  held = o.held ?? false;
 }

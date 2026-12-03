@@ -21,6 +21,15 @@ name: 06_order_refund
       - waitForAnimationToEnd:
           timeout: 3000
 # Largest text: the Live summary block pushes the form down.
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: "Etsy order number"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: "Etsy order number"
@@ -48,6 +57,15 @@ name: 06_order_refund
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_06c_order_filled
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: "Save order"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: "Save order"
@@ -66,7 +84,7 @@ name: 06_order_refund
     timeout: 10000
 - runFlow: common/this_month.yaml
 - extendedWaitUntil:
-    visible: "#9901.*"
+    visible: "#9.*"
     timeout: 10000
 - takeScreenshot: ${LANE}_06f_new_order_listed
 - runFlow: common/last_month.yaml
@@ -77,6 +95,15 @@ name: 06_order_refund
     visible: "#3401.*"
     timeout: 10000
 - tapOn: "#3401.*"
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: "Refund"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: "Refund"

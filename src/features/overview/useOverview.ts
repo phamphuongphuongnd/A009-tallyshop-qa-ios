@@ -14,6 +14,8 @@ import { cancelIdleTasks, replaceIdleTasks } from '@/state/idleQueue';
 import { sharedThroughMonth } from '@/state/shopAndPeriod';
 import { COMMON_PRESETS, usePeriodView, type ShopAndPeriod } from '@/state/useShopAndPeriod';
 
+import { DEFAULT_TABLE_OPTS, listingTableFor } from '../profit/useProfit';
+
 import { buildOverview, dismissCard, type OverviewView, type ReminderKind } from './overview';
 
 /** Latest CSV import of the shops (imports.at), null when never imported. */
@@ -69,13 +71,33 @@ function useWarmOverviews(model: EngineModel, sp: ShopAndPeriod, x: OverviewExtr
   useEffect(() => {
     const tm = sharedThroughMonth(sp.period, sp.today);
     const todo = COMMON_PRESETS.map((p) => periodPreset(p, sp.today)).filter((p) => sharedThroughMonth(p, sp.today) === tm);
+    // B-21 shop switch (A13 JS 1.5 s): the other scopes of the S-03 switcher for the period on screen, lowest priority
+    // — "All shops" first, then the other active shops — Overview + the default Listings table.
+    const scopes: Pick<ShopAndPeriod, 'shopIds' | 'isAll'>[] = [];
+    if (sp.allShopsEnabled && !sp.isAll) scopes.push({ shopIds: sp.activeShops.map((s) => s.id), isAll: true });
+    for (const shop of sp.activeShops) {
+      if (sp.isAll || shop.id !== sp.shop?.id) scopes.push({ shopIds: [shop.id], isAll: false });
+    }
     replaceIdleTasks(
       'overviews',
-      todo.map((period) => ({
-        priority: 2,
-        run: () => void overviewFor(model, cachedPeriodView(model, sp.shopIds, period), { ...sp, period, previous: previousPeriod(period) }, x),
-      })),
-      800,
+      [
+        ...todo.map((period) => ({
+          priority: 2,
+          run: () => void overviewFor(model, cachedPeriodView(model, sp.shopIds, period), { ...sp, period, previous: previousPeriod(period) }, x),
+        })),
+        ...scopes.slice(0, 4).flatMap((scope) => {
+          const other = { ...sp, ...scope };
+          return [
+            {
+              priority: 3,
+              // Same memo key as that scope's own Overview: its own last import date.
+              run: () => void overviewFor(model, cachedPeriodView(model, scope.shopIds, sp.period), other, { ...x, lastImport: lastImportAt(db, scope.shopIds) }),
+            },
+            { priority: 4, run: () => void listingTableFor(model, cachedPeriodView(model, scope.shopIds, sp.period), other, DEFAULT_TABLE_OPTS) },
+          ];
+        }),
+      ],
+      1500,
     );
     return () => cancelIdleTasks('overviews');
     // `key` covers everything read here; `sp` / `x` are new objects each render.

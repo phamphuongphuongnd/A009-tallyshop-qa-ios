@@ -1,6 +1,11 @@
-import { Platform, Text, type TextProps, type TextStyle } from 'react-native';
+import { Text, type TextProps, type TextStyle } from 'react-native';
 
 import { interFamily, useTheme, type ColorKey, type TypeKey } from '@/theme';
+
+import { IS_ANDROID } from './platform';
+
+/** Android: see Txt. Read once (module level) — not per render. */
+const TEXT_BREAK = IS_ANDROID ? ('simple' as const) : undefined;
 
 export interface TxtProps extends TextProps {
   /** Type style from tokens.json (default body). */
@@ -22,7 +27,7 @@ export function Txt({ variant = 'body', color = 'ink', tabular, align, weight, s
   const t = useTheme();
   return (
     <Text
-      textBreakStrategy={Platform.OS === 'android' ? 'simple' : undefined}
+      textBreakStrategy={TEXT_BREAK}
       {...rest}
       style={[
         t.type[variant],

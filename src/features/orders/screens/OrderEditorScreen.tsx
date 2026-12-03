@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { AccessibilityInfo, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { IS_IOS } from '@/ui/platform';
 
 import { useLive } from '@/db/useLive';
 import { DataBoundary, ScreenFrame } from '@/features/profit/components/bits';
@@ -146,8 +147,9 @@ function OrderEditorScreenBody() {
 
   return (
     <View style={styles.root}>
-      <Header title={t(orderId === undefined ? 'orders:s11.titleNew' : 'orders:s11.title')} onClose={close} />
-      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      {/* B-107: with the keyboard up (Save scrolls with the form) the header carries "Save" — always in sight. */}
+      <Header title={t(orderId === undefined ? 'orders:s11.titleNew' : 'orders:s11.title')} onClose={close} onSave={keyboardUp ? save : undefined} />
+      <KeyboardAvoidingView style={styles.root} behavior={IS_IOS ? 'padding' : 'height'}>
         <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll} onScroll={focusInView.onScroll} scrollEventThrottle={32}>
           <Content gap={14}>
             {failedCount > 0 && errorCount > 0 ? (
@@ -304,13 +306,14 @@ function OrderEditorScreenBody() {
   );
 }
 
-function Header({ title, onClose }: { title: string; onClose: () => void }) {
+function Header({ title, onClose, onSave }: { title: string; onClose: () => void; onSave?: () => void }) {
   return (
     <View style={styles.header}>
       <IconButton icon={IconClose} accessibilityLabel={t('common:actions.close')} onPress={onClose} />
       <Txt variant="title" accessibilityRole="header" style={styles.grow}>
         {title}
       </Txt>
+      {onSave ? <TextButton label={t('common:actions.save')} onPress={onSave} /> : null}
     </View>
   );
 }

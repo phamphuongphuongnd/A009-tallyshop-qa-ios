@@ -6,6 +6,8 @@
 import { readEtsyCsv, type CsvKind, type CsvReadFailure, type DepositsRead, type OrderItemsRead, type OrdersRead } from '@/csv';
 import { t } from '@/i18n';
 
+import { importTrace, nowMs, traced } from './perfTrace';
+
 export interface PickedFile {
   uri: string;
   name: string | null;
@@ -56,8 +58,10 @@ export function readCsvText(kind: CsvKind, text: string): { ok: true; read: CsvR
 /** "Choose CSV file" → picked, read and parsed; never throws (a failure is a message with [Choose another file]). */
 export async function chooseCsvFile(source: CsvFileSource, kind: CsvKind): Promise<ChooseResult> {
   let file: PickedFile | null;
+  const t0 = nowMs();
   try {
     file = await source.pick();
+    importTrace('pick', { ms: nowMs() - t0 });
   } catch {
     return { status: 'error', message: t('orders:s14a.errors.cantOpen') };
   }
@@ -65,12 +69,14 @@ export async function chooseCsvFile(source: CsvFileSource, kind: CsvKind): Promi
   if (file.size !== null && file.size > MAX_FILE_BYTES) return { status: 'error', message: t('orders:s14a.errors.tooBig') };
   let text: string;
   try {
+    const t1 = nowMs();
     text = await source.readText(file.uri);
+    importTrace('read', { ms: nowMs() - t1, chars: text.length });
   } catch {
     return { status: 'error', message: t('orders:s14a.errors.cantOpen') };
   }
   if (text.length > MAX_FILE_BYTES) return { status: 'error', message: t('orders:s14a.errors.tooBig') };
   await nextFrame(); // the spinner gets a frame between reading the file and parsing it
-  const r = readCsvText(kind, text);
+  const r = traced('parse', () => readCsvText(kind, text), (x) => ({ rows: x.ok ? x.read.rowCount : null }));
   return r.ok ? { status: 'ok', fileName: file.name, read: r.read } : { status: 'error', message: r.message };
 }

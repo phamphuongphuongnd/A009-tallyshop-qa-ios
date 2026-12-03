@@ -3,9 +3,10 @@
  */
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
-import { Linking, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 
 import type { NotificationAdapter, PermissionState } from './adapter';
+import type { TapSource, TapResponse } from './tapRouter';
 
 const toState = (p: Notifications.NotificationPermissionsStatus): PermissionState =>
   p.granted ? 'granted' : p.canAskAgain ? 'undetermined' : 'denied';
@@ -36,7 +37,9 @@ export const expoNotifications: NotificationAdapter = {
   async schedule(n) {
     await Notifications.scheduleNotificationAsync({
       identifier: n.id,
-      content: { title: n.title, body: n.body, data: { url: n.url } },
+      // One notification per reminder kind (same id = same Android tag, it replaces the last one) in its own group, so
+      // Android does not fold them under its own header — that header only launches the app (B-34).
+      content: { title: n.title, body: n.body, data: { url: n.url }, threadIdentifier: n.id, autoDismiss: true },
       trigger: trigger(n),
     });
   },
@@ -61,16 +64,31 @@ export async function setupNativeNotifications(channelName: string): Promise<voi
   await Notifications.setNotificationChannelAsync('reminders', { name: channelName, importance: AndroidImportance.DEFAULT });
 }
 
-/** Tap on a notification → its in-app path (`data.url`). Also the tap that cold-started the app. */
-export function onNotificationTap(open: (url: string) => void): () => void {
-  const handle = (r: Notifications.NotificationResponse | null) => {
-    const url = r?.notification.request.content.data?.url;
-    if (typeof url === 'string') open(url);
+const toTap = (r: Notifications.NotificationResponse): TapResponse => ({
+  id: r.notification.request.identifier,
+  date: r.notification.date,
+  action: r.actionIdentifier,
+  url: r.notification.request.content.data?.url,
+});
+
+/** Notification taps as tapRouter reads them (B-34): listener, last response, app back in front. */
+export function nativeTapSource(): TapSource {
+  return {
+    lastResponse() {
+      const r = Notifications.getLastNotificationResponse();
+      return r ? toTap(r) : null;
+    },
+    onResponse(cb) {
+      const sub = Notifications.addNotificationResponseReceivedListener((r) => cb(toTap(r)));
+      return () => sub.remove();
+    },
+    onActive(cb) {
+      const sub = AppState.addEventListener('change', (s) => {
+        if (s === 'active') cb();
+      });
+      return () => sub.remove();
+    },
   };
-  handle(Notifications.getLastNotificationResponse());
-  Notifications.clearLastNotificationResponse();
-  const sub = Notifications.addNotificationResponseReceivedListener(handle);
-  return () => sub.remove();
 }
 
 /** Permission was refused for good: the phone's settings page for this app. */

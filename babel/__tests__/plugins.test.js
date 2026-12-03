@@ -61,5 +61,6 @@ describe('stripConsole', () => {
     expect(run(code, [strip], { caller: { name: 'babel-jest' } })).toContain("console.log('a')");
     expect(run(code, [strip], { filename: path.join('x', 'node_modules', 'y', 'z.js') })).toContain("console.log('a')");
     expect(run(code, [strip], { filename: path.join('x', 'src', 'backup', 'trace.ts') })).toContain("console.log('a')");
+    expect(run(code, [strip], { filename: path.join('x', 'src', 'services', 'startupTrace.ts') })).toContain("console.log('a')");
   });
 });

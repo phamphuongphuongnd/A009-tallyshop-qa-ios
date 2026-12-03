@@ -1,11 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { parseId, routes } from '@/routes';
-import { useAfterFrame } from '@/state';
 import { router } from '@/services/router';
+import { markStartup } from '@/services/startupTrace';
 import { font, useTheme } from '@/theme';
 import {
   Card,
@@ -34,9 +34,10 @@ import {
 
 import { formatDayMonth } from '../../period/format';
 import { DataBoundary, GuideLink, PeriodPill, ScreenFrame } from '../../profit/components/bits';
+import { useAfterTransition } from '../../shell/afterTransition';
 import type { ListingDetail } from '../../profit/listingDetail';
 import { labelWaterfall } from '../../overview/overview';
-import { useListingDetail, useListingMeta } from '../../profit/useProfit';
+import { listingMetaOf, useListingDetail } from '../../profit/useProfit';
 import { useListingCosts } from '../logic/hooks';
 
 /** S-07 Listing detail — product.md §5 S-07, mockup 05-listing-detail. Numbers 2C, Costs section 2A (`useListingCosts`). */
@@ -72,11 +73,44 @@ function Missing() {
   );
 }
 
+/**
+ * B-21: a listing can have dozens of ad entries in a year (33 on the 5k data set ≈ 400 of S-07's 650 views, ~1 s of the
+ * A13's UI thread). The first ADS_PREVIEW lines show, the rest open in place ("Show all N ad entries").
+ */
+const ADS_PREVIEW = 5;
+
+let s07Opens = 0;
+
+/**
+ * B-21 trace (1A's startup trace sink, release builds keep it): one logcat line per S-07 milestone, per open —
+ * `s07.N.render` (the screen's JS starts), `.ready` (data + first frame committed), `.more` (lower part committed after
+ * the push), `.frame` (next frame after that). Read: adb logcat -v epoch -s ReactNativeJS | grep "startup s07"
+ */
+function useS07Trace(ready: boolean, more: boolean): void {
+  const [open] = useState(() => {
+    const n = ++s07Opens;
+    markStartup(`s07.${n}.render`);
+    return n;
+  });
+  useEffect(() => {
+    if (ready) markStartup(`s07.${open}.ready`);
+  }, [ready, open]);
+  useEffect(() => {
+    if (!more) return;
+    markStartup(`s07.${open}.more`);
+    const id = requestAnimationFrame(() => markStartup(`s07.${open}.frame`));
+    return () => cancelAnimationFrame(id);
+  }, [more, open]);
+}
+
 function Detail({ listingId }: { listingId: number }) {
-  const { detail, listing } = useListingDetail(listingId);
+  const { detail, listing, sp } = useListingDetail(listingId);
   const costs = useListingCosts(listingId);
-  const meta = useListingMeta().get(listingId);
-  const more = useAfterFrame(`s07|${listingId}`);
+  // From this listing's own row + its shop (not the photo / colour of every listing in the app).
+  const meta = listing ? listingMetaOf(listing.photoPath, sp.shops.find((x) => x.id === listing.shopId)?.color) : undefined;
+  const more = useAfterTransition();
+  const [showAllAds, setShowAllAds] = useState(false);
+  useS07Trace(Boolean(detail && listing), more);
   if (!detail || !listing) return <Missing />;
   const d = detail;
   const subtitle = [d.shopName, d.etsyListingId ? t('profit:s07.etsyId', { id: d.etsyListingId }) : null].filter(Boolean).join(' · ');
@@ -104,16 +138,20 @@ function Detail({ listingId }: { listingId: number }) {
           {showNumbers ? (
             <>
               <Hero d={d} />
-              <MoneyWent d={d} />
-              <Card>
-                <View style={styles.cardHead}>
-                  <Txt style={font(600, 15, 20)}>{t('profit:s07.waterfallTitle')}</Txt>
-                  <Txt variant="caption" color="inkMuted">
-                    {d.periodLabel}
-                  </Txt>
-                </View>
-                <WaterfallOf d={d} />
-              </Card>
+              {more ? (
+                <>
+                  <MoneyWent d={d} />
+                  <Card>
+                    <View style={styles.cardHead}>
+                      <Txt style={font(600, 15, 20)}>{t('profit:s07.waterfallTitle')}</Txt>
+                      <Txt variant="caption" color="inkMuted">
+                        {d.periodLabel}
+                      </Txt>
+                    </View>
+                    <WaterfallOf d={d} />
+                  </Card>
+                </>
+              ) : null}
             </>
           ) : (
             <Card>
@@ -121,7 +159,7 @@ function Detail({ listingId }: { listingId: number }) {
             </Card>
           )}
 
-          {/* Perf round 2: head + hero + waterfall on the first frame (the push starts at once); orders, ads, costs next. */}
+          {/* B-21: head + hero during the push; money went / waterfall / orders / ads / costs once the slide has ended. */}
           {more ? (
             <>
             {d.orders.length > 0 ? (
@@ -166,8 +204,9 @@ function Detail({ listingId }: { listingId: number }) {
               <TextButton label={`+ ${t('profit:s07.addAdSpend')}`} onPress={() => router.push(routes.adSpendNew({ shopId: d.shopId, listingId }))} />
             </View>
             {d.ads.length > 0 ? (
+              <>
               <ListGroup>
-                {d.ads.map((a) => (
+                {(showAllAds ? d.ads : d.ads.slice(0, ADS_PREVIEW)).map((a) => (
                   <ListRow
                     key={`${a.kind}:${String(a.entryId)}`}
                     title={a.title}
@@ -184,6 +223,13 @@ function Detail({ listingId }: { listingId: number }) {
                   />
                 ))}
               </ListGroup>
+              {d.ads.length > ADS_PREVIEW ? (
+                <TextButton
+                  label={showAllAds ? t('profit:s07.adsShowLess') : t('profit:s07.adsShowAll', { count: d.ads.length })}
+                  onPress={() => setShowAllAds((v) => !v)}
+                />
+              ) : null}
+              </>
             ) : null}
 
             {costs ? (

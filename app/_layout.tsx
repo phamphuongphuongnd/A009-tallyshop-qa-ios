@@ -4,17 +4,20 @@ import { useFonts, type FontSource } from 'expo-font';
 import { Stack } from 'expo-router';
 import { DarkTheme, DefaultTheme, ThemeProvider as NavThemeProvider } from 'expo-router/react-navigation';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, type ReactNode } from 'react';
-import { Platform, View } from 'react-native';
+import { useEffect, useLayoutEffect, type ReactNode } from 'react';
+import { Platform, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SystemGates } from '@/features/onboarding/screens/SystemGates';
 import { RouterBridge } from '@/services/router';
+import { ensureMigrated } from '@/db/migrate';
 import { hideSplash, SPLASH_FALLBACK_MS } from '@/services/splash';
+import { logStartupSummary, markStartup, STARTUP_TRACE } from '@/services/startupTrace';
 import { useTheme } from '@/theme';
 import { AppThemeProvider } from '@/theme/preference';
-import { SnackbarHost } from '@/ui';
+import { SnackbarHost, sheetRouteOptions } from '@/ui';
+import { IS_ANDROID } from '@/ui/platform';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -32,7 +35,7 @@ const RUNTIME_FONTS: Record<string, FontSource> =
       };
 
 /** Sheets (product.md §5): S-03, S-05, S-09, S-18, S-19a. S-02 edit and S-13 refund open full screen (long forms + keyboard, B-48). */
-const SHEET = { presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' } as const;
+// B-107 / B-108: fit-to-content sheets; full height from 130 % text (src/ui/sheetOptions.ts) — see RootStack.
 
 /** Deep links (tallyshop://listings/1, the weekly reminder → /ads/new) keep the tabs underneath for Back. */
 export const unstable_settings = { initialRouteName: '(tabs)' };
@@ -49,7 +52,22 @@ export const unstable_settings = { initialRouteName: '(tabs)' };
  */
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(RUNTIME_FONTS);
-  const fontsReady = Platform.OS === 'android' || fontsLoaded || !!fontError;
+  const fontsReady = IS_ANDROID || fontsLoaded || !!fontError;
+  if (fontsReady) markStartup('layout');
+
+  // TEMPORARY (B-20) startup trace. Layout effects run before any passive effect; this component's passive effect runs
+  // after SystemGates' (children first), i.e. after it opened the database and ran the migrations synchronously.
+  useLayoutEffect(() => {
+    if (fontsReady) markStartup('commit');
+  }, [fontsReady]);
+  useEffect(() => {
+    if (!fontsReady || !STARTUP_TRACE) return;
+    markStartup('dbSync');
+    ensureMigrated().then(
+      () => markStartup('dbReady'),
+      () => markStartup('dbFailed'),
+    );
+  }, [fontsReady]);
 
   // Splash hides on the first real frame (RootStack onLayout below); this timer is only the safety net.
   useEffect(() => {
@@ -90,11 +108,26 @@ function NavigationTheme({ children }: { children: ReactNode }) {
   return <NavThemeProvider value={value}>{children}</NavThemeProvider>;
 }
 
-/** Mounted by SystemGates once the database is ready; its first layout = the first real frame → splash hides. */
+/** onLayout of the stack: only a trace mark (B-35: the event can queue behind the first heavy JS task). */
+function onStackLayout() {
+  markStartup('layoutEvent');
+  logStartupSummary();
+}
+
+/**
+ * Mounted by SystemGates once the database is ready; its first commit = the first real frame (header + skeleton /
+ * onboarding / lock) → splash hides. B-35: in a layout effect — same JS task as the commit — not in onLayout, which
+ * reaches JS as a later event and waited behind Overview's model build (rAF + timeout) on the emulator.
+ */
 function RootStack() {
   const { colors } = useTheme();
+  const SHEET = sheetRouteOptions(useWindowDimensions().fontScale);
+  useLayoutEffect(() => {
+    hideSplash();
+    markStartup('frame');
+  }, []);
   return (
-    <View style={{ flex: 1 }} onLayout={hideSplash}>
+    <View style={{ flex: 1 }} onLayout={onStackLayout}>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="onboarding/index" options={{ gestureEnabled: false }} />
@@ -108,6 +141,8 @@ function RootStack() {
             <Stack.Screen name="settings/overheads/new" options={SHEET} />
             <Stack.Screen name="settings/overheads/[id]" options={SHEET} />
             <Stack.Screen name="dev/gallery" />
+            {/* TEMPORARY (B-20): profiler deep link, invisible and goes straight back (docs/PROFILING.md). */}
+            <Stack.Screen name="dev/profile" options={{ presentation: 'transparentModal', animation: 'none' }} />
             <Stack.Screen name="+not-found" />
           </Stack>
     </View>

@@ -10,6 +10,8 @@ export interface IosFilesNative {
   copyInto(bookmark: string, sourceUri: string, name: string): Promise<void>;
   list(bookmark: string): Promise<string[]>;
   remove(bookmark: string, name: string): Promise<void>;
+  /** B-111: share sheet for a local file; settles when it closes however it was closed (an iPad popover tapped away included). Added after the first iOS builds. */
+  shareFile?(fileUri: string, title: string): Promise<void>;
 }
 
 /** iOS only; null on Android, in Jest and in a build made before this module existed. */

@@ -1,4 +1,6 @@
 /** S-17 / S-18 render tests on the §8 sample (light + dark). */
+import { act } from 'react';
+
 import { GUIDE_LINKS, getArticle } from '@/features/guide/articles';
 import { palettes } from '@/theme';
 
@@ -192,6 +194,28 @@ describe('S-18 Deposit form', () => {
     expect(dirty).toHaveBeenLastCalledWith(true);
     await typeInto(r, (p) => p.placeholder === 'e.g. weekly deposit', 'weekly');
     expect(dirty).toHaveBeenLastCalledWith(true);
+  });
+
+  it('B-107: with submitRef the form has no Save button; the header calls submit, duplicate reaches the header', async () => {
+    const { db, ww } = sampleDb();
+    const submitRef: { current: (() => void) | null } = { current: null };
+    const onDuplicate = jest.fn();
+    const r = await render(
+      <DepositForm
+        initial={{ ...base, shopId: ww, amountCents: 12000 }}
+        editing={false}
+        shops={[]}
+        submitRef={submitRef}
+        onDuplicateChange={onDuplicate}
+        onSave={(v, allow) => saveDeposit(db, { ...v, amountCents: v.amountCents ?? 0 }, { allowDuplicate: allow, today: '2026-12-02' })}
+      />,
+    );
+    expect(texts(r.container.toJSON())).not.toContain('Save');
+    expect(submitRef.current).toBeInstanceOf(Function);
+    await act(async () => submitRef.current?.());
+    expect(onDuplicate).toHaveBeenLastCalledWith(true);
+    expect(texts(r.container.toJSON())).toContain('already exists');
+    expect(texts(r.container.toJSON())).not.toContain('Add another?Add another');
   });
 
   it('All shops: "Which shop?" first, then the form', async () => {

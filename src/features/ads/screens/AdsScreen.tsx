@@ -11,6 +11,7 @@ import {
   Card,
   Content,
   EmptyState,
+  useLayoutInfo,
   Footer,
   IconAds,
   ListRow,
@@ -86,6 +87,7 @@ function AdsBody() {
   const { colors, radius } = useTheme();
   useSnackbarAboveFab();
   const allItems = useAfterFrame('s15-items');
+  const { stacked } = useLayoutInfo();
   const newFor = (shopId?: number, from?: string, to?: string) => router.push(routes.adSpendNew({ shopId: shopId ?? sp.shop?.id, from, to }));
 
   const render = (it: Item) => {
@@ -112,9 +114,9 @@ function AdsBody() {
               </Card>
             )}
             {vm.gapText && vm.gap ? (
-              <ReminderCard icon={CalendarDays} text={vm.gapText} action={t('profit:reminders.addAdSpend')} onAction={() => newFor(Number(vm.gap?.shopId), vm.gap?.from, vm.gap?.to)} />
+              <ReminderCard compact={stacked} icon={CalendarDays} text={vm.gapText} action={t('profit:reminders.addAdSpend')} onAction={() => newFor(Number(vm.gap?.shopId), vm.gap?.from, vm.gap?.to)} />
             ) : null}
-            {vm.showHelp ? <ReminderCard icon={IconAds} text={vm.helpText} onDismiss={closeHelp} /> : null}
+            {vm.showHelp ? <ReminderCard compact={stacked} icon={IconAds} text={vm.helpText} onDismiss={closeHelp} /> : null}
             {vm.empty ? (
               <FabClear>
                 <EmptyState
@@ -220,6 +222,8 @@ function AdsBody() {
         // First frame: hero + the first rows; the rest (up to ~1,000 entries) one frame later.
         data={allItems ? adsItems(vm) : adsItems(vm).slice(0, 6)}
         keyExtractor={itemKey}
+        // B-21: lay out less off screen on the first open (default 250 dp); rows are short.
+        drawDistance={120}
         getItemType={(it) => it.type}
         renderItem={({ item }) => render(item)}
         contentContainerStyle={{ paddingBottom: FAB_SPACE }}

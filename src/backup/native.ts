@@ -1,16 +1,17 @@
 /**
  * Phone side of backup (Jest never loads this file; tests pass fakes for AppFileIO / FolderPort / Rng):
- * expo-file-system (document dir + SAF folder), expo-document-picker, expo-sharing, expo-crypto.
+ * expo-file-system (document dir + SAF folder), expo-document-picker, expo-sharing (via src/files/shareFile.ts), expo-crypto.
  */
 import * as DocumentPicker from 'expo-document-picker';
 import { getRandomBytes } from 'expo-crypto';
 import { Directory, File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
 import { openDatabaseSync } from 'expo-sqlite';
 import { Platform } from 'react-native';
 
 import { DB_NAME } from '@/db/client';
 import { excludeFolderOf } from '@/files/icloud';
+import { shareLocalFile } from '@/files/shareFile';
+import { phoneSharePorts } from '@/files/sharePorts';
 import { withLockSuspended } from '@/lock/controller';
 
 import { AndroidFolders } from '../../modules/android-folders';
@@ -101,9 +102,8 @@ export function clearBackupCache(): void {
  * NOT that the file was saved: expo-sharing resolves the same way when the seller cancels (A008 B-68), so S-23 asks.
  */
 export async function shareBackupFile(uri: string, dialogTitle: string): Promise<boolean> {
-  if (!(await Sharing.isAvailableAsync())) return false;
-  await withLockSuspended(() => Sharing.shareAsync(uri, { mimeType: BACKUP_MIME, dialogTitle }));
-  return true;
+  // iOS: our own share sheet that also settles when an iPad popover is tapped away (B-111, src/files/shareFile.ts).
+  return withLockSuspended(() => shareLocalFile(phoneSharePorts, uri, { mimeType: BACKUP_MIME, dialogTitle }));
 }
 
 /** "Restore from backup": system file picker → the file's bytes, or null when cancelled. */

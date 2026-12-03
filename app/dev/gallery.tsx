@@ -385,7 +385,7 @@ function GalleryBody() {
               />
             </View>
             <View style={[styles.stage, { backgroundColor: colors.surface2 }]}>
-              <SheetSurface title="Deposit" onCancel={() => {}}>
+              <SheetSurface title="Deposit" onCancel={() => {}} primary={{ label: 'Save', onPress: () => {} }}>
                 <MoneyField label="Amount" cents={amount} onChangeCents={setAmount} />
                 <Button label="Save" onPress={() => {}} />
               </SheetSurface>

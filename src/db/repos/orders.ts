@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte, ne, sql, type Placeholder } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 
 import { imports, orderItems, orders, refunds, type ImportError } from '../schema';
 import { RepoError, type AppDb, type Order, type OrderItem, type Refund } from '../types';
@@ -316,45 +316,69 @@ export interface CsvImportSummary {
   importId: number;
 }
 
+/** A SQL literal for the multi-row INSERTs below: integers, NULL, booleans (0/1) and text ('' doubles a quote). */
+function lit(v: number | string | boolean | null | undefined): string {
+  if (v === null || v === undefined) return 'NULL';
+  if (typeof v === 'boolean') return v ? '1' : '0';
+  if (typeof v === 'number') {
+    if (!Number.isSafeInteger(v)) throw new Error('csv value is not an integer');
+    return String(v);
+  }
+  return `'${v.replace(/\u0000/g, '').replace(/'/g, "''")}'`;
+}
+
+/** Rows per multi-row INSERT: short statements (well under SQLite's SQL length limit), few native calls. */
+const ORDERS_PER_INSERT = 200;
+const ROWS_PER_INSERT = 400;
+
+function chunks<T>(rows: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < rows.length; i += size) out.push(rows.slice(i, i + size));
+  return out;
+}
+
 /**
- * New CSV orders through prepared INSERTs (built once, run per row): drizzle builds no SQL per order, and on the phone
- * each row is one native call with its values — no SQL text to parse again.
+ * New CSV orders with multi-row INSERTs written as SQL text (values as literals, see `lit`). On the phone every
+ * statement is a native call through expo-sqlite, so 850 orders + 1,000 items go in ~10 calls instead of one (or two)
+ * per row; and drizzle builds no query object per row (its insert builder costs ~1 ms per row on Hermes).
  */
-function csvInserter(tx: AppDb) {
-  const ph = <K extends string>(...names: K[]) => {
-    const values = {} as Record<K, Placeholder>;
-    for (const n of names) values[n] = sql.placeholder(n);
-    return values;
-  };
-  const order = tx
-    .insert(orders)
-    .values(
-      ph('shopId', 'etsyOrderId', 'orderDate', 'shippingCents', 'shippingDiscountCents', 'couponCents', 'giftWrapCents', 'salesTaxCents', 'procFeeActualCents', 'source', 'importedAt'),
-    )
-    .returning({ id: orders.id })
-    .prepare();
-  const item = tx.insert(orderItems).values(ph('orderId', 'listingId', 'variationId', 'qty', 'unitPriceCents', 'itemDiscountCents', 'etsyTransactionId')).prepare();
-  const refund = tx.insert(refunds).values(ph('orderId', 'refundDate', 'full', 'amountCents', 'restockable', 'returnLabelCents', 'returnLabelOnEtsy')).prepare();
-  return (shopId: number, input: CsvOrderInput, importedAt: string) => {
-    const { id } = order.get({
-      shopId,
-      etsyOrderId: input.etsyOrderId,
-      orderDate: input.orderDate,
-      shippingCents: input.shippingCents ?? 0,
-      shippingDiscountCents: input.shippingDiscountCents ?? 0,
-      couponCents: input.couponCents ?? 0,
-      giftWrapCents: input.giftWrapCents ?? 0,
-      salesTaxCents: input.salesTaxCents ?? 0,
-      procFeeActualCents: input.procFeeActualCents ?? null,
-      source: 'csv',
-      importedAt,
-    })!;
-    for (const it of input.items ?? []) item.run(itemRow(id, it));
-    if (input.refund) {
-      const r = refundRow(id, { ...input.refund, full: false });
-      refund.run({ ...r, full: r.full ? 1 : 0, restockable: r.restockable ? 1 : 0, returnLabelOnEtsy: r.returnLabelOnEtsy ? 1 : 0 });
+function insertCsvOrders(tx: AppDb, shopId: number, fresh: readonly CsvOrderInput[], importedAt: string): void {
+  for (const batch of chunks(fresh, ORDERS_PER_INSERT)) {
+    const values = batch.map(
+      (o) =>
+        `(${[shopId, o.etsyOrderId, o.orderDate, o.shippingCents ?? 0, o.shippingDiscountCents ?? 0, o.couponCents ?? 0, o.giftWrapCents ?? 0, o.salesTaxCents ?? 0, o.procFeeActualCents ?? null, 'csv', importedAt]
+          .map(lit)
+          .join(',')})`,
+    );
+    tx.run(
+      sql.raw(
+        `INSERT INTO orders (shop_id, etsy_order_id, order_date, shipping_cents, shipping_discount_cents, coupon_cents, gift_wrap_cents, sales_tax_cents, proc_fee_actual_cents, source, imported_at) VALUES ${values.join(',')}`,
+      ),
+    );
+    const ids = new Map(
+      tx
+        .select({ id: orders.id, etsyOrderId: orders.etsyOrderId })
+        .from(orders)
+        .where(and(eq(orders.shopId, shopId), inArray(orders.etsyOrderId, batch.map((o) => o.etsyOrderId))))
+        .all()
+        .map((r) => [r.etsyOrderId, r.id] as const),
+    );
+    const idOf = (o: CsvOrderInput) => {
+      const id = ids.get(o.etsyOrderId);
+      if (id === undefined) throw new Error('csv order was not written');
+      return id;
+    };
+    const items = batch.flatMap((o) => (o.items ?? []).map((it) => itemRow(idOf(o), it)));
+    for (const part of chunks(items, ROWS_PER_INSERT)) {
+      const rows = part.map((r) => `(${[r.orderId, r.listingId, r.variationId, r.qty, r.unitPriceCents, r.itemDiscountCents, r.etsyTransactionId].map(lit).join(',')})`);
+      tx.run(sql.raw(`INSERT INTO order_items (order_id, listing_id, variation_id, qty, unit_price_cents, item_discount_cents, etsy_transaction_id) VALUES ${rows.join(',')}`));
     }
-  };
+    const refundRows = batch.flatMap((o) => (o.refund ? [refundRow(idOf(o), { ...o.refund, full: false })] : []));
+    for (const part of chunks(refundRows, ROWS_PER_INSERT)) {
+      const rows = part.map((r) => `(${[r.orderId, r.refundDate, r.full, r.amountCents, r.restockable, r.returnLabelCents, r.returnLabelOnEtsy].map(lit).join(',')})`);
+      tx.run(sql.raw(`INSERT INTO refunds (order_id, refund_date, full, amount_cents, restockable, return_label_cents, return_label_on_etsy) VALUES ${rows.join(',')}`));
+    }
+  }
 }
 
 /**
@@ -362,7 +386,7 @@ function csvInserter(tx: AppDb) {
  * imported). `errors` are the rows the reader couldn't use (S-14b "1 row can't be read").
  *
  * Speed (5,000-row files on an A13): the shop's orders, items and refunds are read once (no query per row to find
- * duplicates); new orders go through prepared INSERTs. 850 new orders: 43 statements prepared instead of ~5,500.
+ * duplicates); new orders go in with multi-row INSERTs (`insertCsvOrders`): 850 orders ≈ 15 statements instead of ~5,500.
  */
 export function importOrdersCsv(
   db: AppDb,
@@ -400,11 +424,8 @@ export function importOrdersCsv(
       }
     }
 
-    if (fresh.length > 0) {
-      const insert = csvInserter(tx);
-      for (const input of fresh) insert(o.shopId, input, o.at);
-      s.created = fresh.length;
-    }
+    insertCsvOrders(tx, o.shopId, fresh, o.at);
+    s.created = fresh.length;
 
     const log = tx
       .insert(imports)

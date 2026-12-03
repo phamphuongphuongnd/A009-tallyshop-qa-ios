@@ -39,10 +39,10 @@ describe('screen table', () => {
     expect(info.title()).not.toMatch(/^s\d|:/); // translated, not a raw key
   });
 
-  it('lists every route file under app/ (besides layouts, not-found and the 1D gallery)', () => {
+  it('lists every route file under app/ (besides layouts, not-found and the dev tools: 1D gallery, B-20 profiler link)', () => {
     const declared = new Set<string>(SCREEN_IDS.flatMap((id) => [...SCREENS[id].routes]));
     const files = walk('app').filter(
-      (f) => !/\/_layout\.tsx$/.test(f) && f !== 'app/+not-found.tsx' && f !== 'app/dev/gallery.tsx',
+      (f) => !/\/_layout\.tsx$/.test(f) && f !== 'app/+not-found.tsx' && !f.startsWith('app/dev/'),
     );
     expect(files.filter((f) => !declared.has(f))).toEqual([]);
     expect([...declared].filter((f) => !files.includes(f))).toEqual([]);

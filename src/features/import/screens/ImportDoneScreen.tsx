@@ -1,4 +1,5 @@
 import { Redirect } from 'expo-router';
+import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { DataBoundary, ScreenFrame } from '@/features/profit/components/bits';
@@ -10,6 +11,7 @@ import { Button, Card, IconCheck, IconWarning, Txt } from '@/ui';
 
 import { ImportFrame, leaveImport } from '../components/ImportFrame';
 import { useImportSession } from '../hooks';
+import { importTrace, lastWrite, nowMs } from '../perfTrace';
 
 /** S-14d Import done — product.md §5 S-14d, mockup 09-import-csv (4th phone). */
 export default function ImportDoneScreen() {
@@ -27,6 +29,17 @@ function ImportDoneScreenBody() {
   const s = useImportSession();
   const { colors } = useTheme();
   const r = s.result;
+  // TEMPORARY perf trace: write end → this screen drawn (re-renders / model rebuilds caused by the write).
+  useEffect(() => {
+    const end = lastWrite.endedAt;
+    if (end === null) return;
+    lastWrite.endedAt = null;
+    const raf = requestAnimationFrame(() => {
+      importTrace('after', { ms: nowMs() - end });
+      if (lastWrite.startedAt !== null) importTrace('total', { ms: nowMs() - lastWrite.startedAt });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
   if (!r) return <Redirect href={routes.importStart()} />;
   const [headline, ...rest] = r.lines;
 

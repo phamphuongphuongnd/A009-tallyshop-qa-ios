@@ -8,6 +8,9 @@ import { IconAllShops, IconBack, IconChevronDown, IconSettings } from './icons';
 import { TOUCH_MIN, useLayoutInfo } from './layout';
 import { Txt } from './Txt';
 
+/** B-109: text in the shop pill and the period button stops growing here (pills, not content). */
+export const HEADER_PILL_MAX_SCALE = 1.5;
+
 /** The selected shop, or `'all'` for All shops (layers icon instead of the dot). */
 export type HeaderShop = { name: string; color: ShopColor } | 'all';
 
@@ -38,7 +41,8 @@ export function AppHeader({
       {/*
         B-08: pill + period sit in a wrapping row. When both don't fit (200 % text, 320 dp, long shop name) the period
         moves to its own line under the pill instead of either being cut to "Import ..", "Nov 20…". The period text is
-        never truncated; the shop name truncates only at normal sizes (AppHeader.md), and from 130 % text gets 2 lines.
+        never truncated. B-109: the pill text stops growing at ×1.5 (AX3 made the pills a third of the screen) and the
+        shop name stays on one line ("…" when long) — the full name is in the accessibilityLabel.
       */}
       <View style={styles.pills}>
         <Pressable
@@ -61,7 +65,7 @@ export function AppHeader({
               ) : (
                 <View style={[styles.dot, { backgroundColor: colors[shop.color] }]} />
               )}
-              <Txt numberOfLines={large ? 2 : 1} style={[font(600, 15, 20), styles.pillText]}>
+              <Txt numberOfLines={1} maxFontSizeMultiplier={HEADER_PILL_MAX_SCALE} style={[font(600, 15, 20), styles.pillText]}>
                 {name}
               </Txt>
               <IconChevronDown color={colors.ink} size={18} strokeWidth={2} />
@@ -78,7 +82,9 @@ export function AppHeader({
           >
             {({ pressed }) => (
               <View style={[styles.period, { backgroundColor: pressed ? colors.border : colors.surface2, borderRadius: radius.pill }]}>
-                <Txt style={font(600, 14, 18)}>{period}</Txt>
+                <Txt maxFontSizeMultiplier={HEADER_PILL_MAX_SCALE} style={font(600, 14, 18)}>
+                  {period}
+                </Txt>
                 <IconChevronDown color={colors.ink} size={18} strokeWidth={2} />
               </View>
             )}

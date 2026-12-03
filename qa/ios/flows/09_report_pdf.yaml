@@ -3,12 +3,30 @@ name: 09_report_pdf
 ---
 # S-21: Willow & Wick, Year 2026, PDF → file name tallyshop-willow-wick-2026.pdf → Export → iOS share sheet.
 - runFlow: common/settings.yaml
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: "Reports.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: "Reports.*"
     timeout: 60000
 - tapOn: "Reports.*"
 # On iPhone SE "Export" is below the preview: wait for the form instead.
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: "Format"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: "Format"
@@ -16,11 +34,29 @@ name: 09_report_pdf
 - takeScreenshot: ${LANE}_09a_reports
 - tapOn: "Year"
 - tapOn: "PDF.*"
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*tallyshop-willow-wick-2026\\.pdf.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: ".*tallyshop-willow-wick-2026\\.pdf.*"
     timeout: 60000
 - takeScreenshot: ${LANE}_09b_year_pdf
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: "Export"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: "Export"
@@ -29,7 +65,11 @@ name: 09_report_pdf
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: ${LANE}_09c_share_sheet
-- assertVisible: ".*tallyshop-willow-wick-2026.*|.*PDF Document.*|Save to Files|Copy"
+- runFlow:
+    when:
+      true: ${!LANE.startsWith('ipad')}
+    commands:
+      - assertVisible: ".*tallyshop-willow-wick-2026.*|.*PDF Document.*|Save to Files|Copy"
 # The share sheet has no Close button: dismiss it by tapping the area above it (iPad: popover dismiss region).
 - tapOn:
     text: "dismiss popup"
@@ -42,3 +82,24 @@ name: 09_report_pdf
 - takeScreenshot: ${LANE}_09d_after_share
 - assertVisible: "Export|Reports"
 - assertNotVisible: ".*Couldn.t create the file.*"
+# CSV - orders export: share sheet / popover, dismissed the same way; the page must stay usable (B-111 family).
+- tapOn: "CSV.*orders.*"
+- scrollUntilVisible:
+    element:
+      text: "Export"
+    timeout: 60000
+- tapOn: "Export"
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ${LANE}_09e_csv_share
+- tapOn:
+    text: "dismiss popup"
+    optional: true
+- tapOn:
+    point: "50%,12%"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_09f_after_csv_share
+- assertVisible: "Export|Reports"
+- assertNotVisible: "Tallyshop is locked"

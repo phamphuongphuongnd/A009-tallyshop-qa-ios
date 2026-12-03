@@ -149,6 +149,6 @@ export function useLockScreen() {
     /** Unlock button: system prompt, or 'use_pin' → show the PIN pad. */
     unlock: () => unlockSeller(expoAuthAdapter, s, { prompt: t('system:lock.prompt'), cancel: t('common:actions.cancel') }),
     /** PIN pad submit. */
-    submitPin: (pin: string) => unlockWithPin(pin, s),
+    submitPin: (pin: string, beforeUnlock?: () => Promise<void> | void) => unlockWithPin(pin, s, Date.now, lockStore, beforeUnlock),
   };
 }

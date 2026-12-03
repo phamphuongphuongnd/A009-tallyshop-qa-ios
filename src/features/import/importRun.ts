@@ -11,6 +11,7 @@ import type { ImportError } from '@/db/schema';
 import type { AppDb } from '@/db/types';
 import { t } from '@/i18n';
 
+import { importTrace, nowMs, traced } from './perfTrace';
 import { shopListingMatcher, unmatchedKey, type ImportPreview, type MatchChoice, type OrderItemsPreview, type OrdersPreview } from './importPreview';
 
 export interface ImportResult {
@@ -97,6 +98,7 @@ function itemsOf(o: CsvItemsOrder, listingIdOf: (it: CsvItemsOrder['items'][numb
 
 function runOrderItems(db: AppDb, p: OrderItemsPreview, choices: Record<string, MatchChoice>, at: string) {
   return db.transaction((tx) => {
+    const t0 = nowMs();
     const { byKey, created } = resolveUnmatched(tx, p, choices);
     const matcher = shopListingMatcher(tx, p.shopId);
     const variationIdOf = variationCache(tx);
@@ -117,7 +119,8 @@ function runOrderItems(db: AppDb, p: OrderItemsPreview, choices: Record<string, 
       shippingDiscountCents: o.shippingDiscountCents,
       salesTaxCents: o.salesTaxCents,
     }));
-    const s = importOrdersCsv(tx, { shopId: p.shopId, kind: dbKind.orderItems, fileName: p.fileName, rows: p.rowCount, orders, errors: toLog(p.errors), at });
+    importTrace('write.items', { ms: nowMs() - t0, listings: created.length });
+    const s = traced('write.db', () => importOrdersCsv(tx, { shopId: p.shopId, kind: dbKind.orderItems, fileName: p.fileName, rows: p.rowCount, orders, errors: toLog(p.errors), at }));
     return { ...s, newListingIds: created };
   });
 }

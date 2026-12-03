@@ -13,71 +13,76 @@ name: 08_import_csv
     visible: "Which file?"
     timeout: 10000
 - takeScreenshot: ${LANE}_08a_choose
-- tapOn: "Order Items.*"
-# At All shops the import asks which shop (button disabled until one is picked).
 - runFlow:
     when:
-      visible: "Which shop\\?"
+      true: ${!LANE.includes('ax3')}
     commands:
-      - tapOn: "Willow & Wick"
-- scrollUntilVisible:
-    element:
-      text: "Choose CSV file"
-    timeout: 60000
-- tapOn: "Choose CSV file"
-- waitForAnimationToEnd:
-    timeout: 5000
-- takeScreenshot: ${LANE}_08b_picker
-# iOS 26: the picker is a blank white sheet for several seconds, then shows Recents / Shared / Browse.
-- extendedWaitUntil:
-    visible: "Browse|Cancel"
-    timeout: 40000
-- tapOn:
-    text: "Browse"
-    optional: true
-- tapOn:
-    text: "On My (iPhone|iPad)"
-    optional: true
-- waitForAnimationToEnd:
-    timeout: 3000
-# iPad: the picker is a popover whose content Maestro can't see (only "Cancel"): tap by position (sidebar "On My
-# iPad", then the 2nd file of the name-sorted grid: deposits, order-items, orders).
-- runFlow:
-    when:
-      notVisible: "willow-wick-order-items-2026-11.*"
-      true: ${LANE.startsWith('ipad')}
-    commands:
+      - tapOn: "Order Items.*"
+      # At All shops the import asks which shop (button disabled until one is picked).
+      - runFlow:
+          when:
+            visible: "Which shop\\?"
+          commands:
+            - tapOn: "Willow & Wick"
+      - scrollUntilVisible:
+          element:
+            text: "Choose CSV file"
+          timeout: 60000
+      - tapOn: "Choose CSV file"
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - takeScreenshot: ${LANE}_08b_picker
+      # iOS 26: the picker is a blank white sheet for several seconds, then shows Recents / Shared / Browse.
+      - extendedWaitUntil:
+          visible: "Browse|Cancel"
+          timeout: 40000
       - tapOn:
-          point: "24%,46%"
-      - waitForAnimationToEnd:
-          timeout: 3000
-      - takeScreenshot: ${LANE}_08c2_ipad_on_my_ipad
+          text: "Browse"
+          optional: true
       - tapOn:
-          point: "66%,41%"
-- takeScreenshot: ${LANE}_08c_on_my_iphone
-- runFlow:
-    when:
-      visible: "willow-wick-order-items-2026-11.*"
-    commands:
+          text: "On My (iPhone|iPad)"
+          optional: true
       - waitForAnimationToEnd:
           timeout: 3000
-      - tapOn: ".*order-items-2026-11, csv.*"
-      - waitForAnimationToEnd:
-          timeout: 3000
-# Still in the picker (the first tap only focused the item) -> tap the name again, then "Open" if the picker asks.
-- runFlow:
-    when:
-      visible: "willow-wick-order-items-2026-11.*"
-    commands:
-      - tapOn: "willow-wick-order-items-2026-11"
-      - waitForAnimationToEnd:
-          timeout: 3000
-- tapOn:
-    text: "Open"
-    optional: true
-- extendedWaitUntil:
-    visible: ".*already in Tallyshop.*|Nothing new to import.*|.*new order.*|.*can't be read.*"
-    timeout: 30000
-- takeScreenshot: ${LANE}_08d_preview
-- assertVisible: ".*Buyer names and addresses are ignored.*"
-- assertNotVisible: ".*Jane Buyer.*"
+      # iPad: the picker is a popover whose content Maestro can't see (only "Cancel"): tap by position (sidebar "On My
+      # iPad", then the 2nd file of the name-sorted grid: deposits, order-items, orders).
+      - runFlow:
+          when:
+            notVisible: "willow-wick-order-items-2026-11.*"
+            true: ${LANE.startsWith('ipad')}
+          commands:
+            - tapOn:
+                point: "24%,46%"
+            - waitForAnimationToEnd:
+                timeout: 3000
+            - takeScreenshot: ${LANE}_08c2_ipad_on_my_ipad
+            - doubleTapOn:
+                point: "66%,38%"
+      - takeScreenshot: ${LANE}_08c_on_my_iphone
+      - runFlow:
+          when:
+            visible: "willow-wick-order-items-2026-11.*"
+          commands:
+            - waitForAnimationToEnd:
+                timeout: 3000
+            - tapOn: ".*order-items-2026-11, csv.*"
+            - waitForAnimationToEnd:
+                timeout: 3000
+      # Still in the picker (the first tap only focused the item) -> tap the name again, then "Open" if the picker asks.
+      - runFlow:
+          when:
+            visible: "willow-wick-order-items-2026-11.*"
+            notVisible: "Continue"
+          commands:
+            - tapOn: "willow-wick-order-items-2026-11"
+            - waitForAnimationToEnd:
+                timeout: 3000
+      - tapOn:
+          text: "Open"
+          optional: true
+      - extendedWaitUntil:
+          visible: ".*already in Tallyshop.*|Nothing new to import.*|.*new order.*|.*can't be read.*"
+          timeout: 30000
+      - takeScreenshot: ${LANE}_08d_preview
+      - assertVisible: ".*Buyer names and addresses are ignored.*"
+      - assertNotVisible: ".*Jane Buyer.*"

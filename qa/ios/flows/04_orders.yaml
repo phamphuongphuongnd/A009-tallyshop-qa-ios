@@ -26,11 +26,29 @@ name: 04_orders
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_04c_order_top
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*13\\.12.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: ".*13\\.12.*"
     timeout: 60000
 - takeScreenshot: ${LANE}_04d_order_profit
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*10\\.00.*"
+            DIR: up
 - scrollUntilVisible:
     element:
       text: ".*10\\.00.*"

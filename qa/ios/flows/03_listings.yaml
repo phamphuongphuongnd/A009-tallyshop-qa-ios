@@ -14,6 +14,15 @@ name: 03_listings
     commands:
       - runFlow: common/last_month.yaml
 - takeScreenshot: ${LANE}_03a_listings
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*50\\.21.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: ".*50\\.21.*"
@@ -24,11 +33,29 @@ name: 03_listings
     visible: ".*1\\.90×.*"
     timeout: 10000
 - takeScreenshot: ${LANE}_03c_detail_top
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*3\\.54×.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: ".*3\\.54×.*"
     timeout: 60000
 - takeScreenshot: ${LANE}_03d_detail_roas
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: "See all.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: "See all.*"

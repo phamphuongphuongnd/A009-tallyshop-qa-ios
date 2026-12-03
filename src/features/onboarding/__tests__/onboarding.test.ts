@@ -155,10 +155,16 @@ describe('B-100 / B-104 S-01 on a small phone and at the largest text', () => {
     expect(ill(3.1, 300)).toBe('none'); // AX5
   });
 
-  it('B-105: page 3 actions scroll with the page above 2× text, fixed at the bottom otherwise', () => {
+  it('B-105 / B-36: page 3 actions scroll with the page from large text (160 %+), on short or narrow screens', () => {
     expect(onboardingLayout(3.1, 300).actionsInScroll).toBe(true);
     expect(onboardingLayout(2.35, 500).actionsInScroll).toBe(true);
-    expect(onboardingLayout(2, 500).actionsInScroll).toBe(false);
-    expect(onboardingLayout(1, 480).actionsInScroll).toBe(false);
+    expect(onboardingLayout(2, 360).actionsInScroll).toBe(true); // Android 200 % on an A13 (360 × 800)
+    expect(onboardingLayout(1.65, 800).actionsInScroll).toBe(true);
+    expect(onboardingLayout(1, 480).actionsInScroll).toBe(false); // default size keeps the mockup layout
+    expect(onboardingLayout(1, 700, { width: 390, height: 844 }).actionsInScroll).toBe(false);
+    expect(onboardingLayout(1, 400, { width: 320, height: 568 }).actionsInScroll).toBe(true); // short screen
+    expect(onboardingLayout(1.3, 600, { width: 320, height: 700 }).actionsInScroll).toBe(true); // 320 dp wide, bigger text
+    // What the room between Skip and the dots measures never decides it (it changes when the actions move).
+    expect(onboardingLayout(1, 100, { width: 390, height: 844 }).actionsInScroll).toBe(false);
   });
 });

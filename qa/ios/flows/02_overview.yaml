@@ -5,16 +5,43 @@ name: 02_overview
 # All shops: net $98.17. Gap review: S-22 at All shops → Fee schedule "All shops · choose a shop" → "Which shop?".
 - runFlow: common/launch.yaml
 - runFlow: common/last_month.yaml
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*582\\.55.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: ".*582\\.55.*"
     timeout: 60000
 - takeScreenshot: ${LANE}_02a_overview_ww
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*2\\.57.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: ".*2\\.57.*"
     timeout: 60000
 - takeScreenshot: ${LANE}_02b_after_overheads
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*Cedar & Smoke.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: ".*Cedar & Smoke.*"
@@ -29,6 +56,15 @@ name: 02_overview
 - extendedWaitUntil:
     visible: "Shop: All shops.*"
     timeout: 10000
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*98\\.17.*"
+            DIR: up
 - scrollUntilVisible:
     element:
       text: ".*98\\.17.*"

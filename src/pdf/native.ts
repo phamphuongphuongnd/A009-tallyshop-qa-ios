@@ -1,10 +1,11 @@
 /**
- * The phone's ExportIO: expo-print (HTML → PDF), expo-file-system (cache/exports/<name>), expo-sharing (share sheet).
+ * The phone's ExportIO: expo-print (HTML → PDF), expo-file-system (cache/exports/<name>), the share sheet (src/files/shareFile.ts).
  * Kept tiny so Jest never loads it (tests pass a fake ExportIO).
  */
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
+import { shareLocalFile } from '@/files/shareFile';
+import { phoneSharePorts } from '@/files/sharePorts';
 
 import type { ExportIO } from './io';
 
@@ -37,7 +38,8 @@ export const exportIO: ExportIO = {
     return dest.uri;
   },
   async share(uri, type, dialogTitle) {
-    await Sharing.shareAsync(uri, { mimeType: type.mimeType, UTI: type.uti, dialogTitle });
+    // iOS: own share sheet that settles when an iPad popover is tapped away (B-111, src/files/shareFile.ts).
+    await shareLocalFile(phoneSharePorts, uri, { mimeType: type.mimeType, uti: type.uti, dialogTitle });
   },
-  canShare: () => Sharing.isAvailableAsync(),
+  canShare: () => phoneSharePorts.available(),
 };

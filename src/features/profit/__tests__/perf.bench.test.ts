@@ -49,6 +49,10 @@ function run(label: string, orders: number) {
     out[`listings.${pname}`] = time(() => buildListingTable(view.value.listings, period, { showShop: true, shops: META })).ms;
     out[`ads.${pname}`] = time(() => buildAdsView(model, view.value, { today: TODAY, showShop: true, shops: META })).ms;
   }
+  // Perf round 4: a scope switch (All shops → shop 1 → shop 2) and a period change that reuses the same ad entries.
+  out['year.shop1'] = time(() => allShopsInPeriod(model, [1], YEAR)).ms;
+  out['year.shop2'] = time(() => allShopsInPeriod(model, [2], YEAR)).ms;
+  out['last30'] = time(() => allShopsInPeriod(model, SHOPS, { from: '2026-11-03', to: '2026-12-02' })).ms;
   out.payouts = time(() => payoutsForShops(model, SHOPS, TODAY)).ms;
   out.heapModelMb = h1 - h0;
   console.log(`[perf ${label}] ${Object.entries(out).map(([k, v]) => `${k} ${v.toFixed(k.endsWith('Mb') ? 1 : 0)}`).join(' · ')}`);

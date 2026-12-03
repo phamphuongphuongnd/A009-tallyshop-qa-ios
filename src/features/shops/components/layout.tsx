@@ -5,7 +5,8 @@
  * - `RouteSheet`: content of a native formSheet route (S-03, S-09, S-19a): title row + Done / Cancel, no own scrim.
  */
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { IS_IOS } from '@/ui/platform';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from '@/i18n';
@@ -68,7 +69,7 @@ export function FormScreen({
   return (
     <SafeAreaView nativeID={id} edges={['top']} style={[styles.root, { backgroundColor: colors.bg }]}>
       {header}
-      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.root} behavior={IS_IOS ? 'padding' : undefined}>
         <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll, !footer && { paddingBottom: insets.bottom + 24 }]}>
           <Content gap={16}>{children}</Content>
         </ScrollView>
@@ -184,8 +185,8 @@ const styles = StyleSheet.create({
   titlePad: { marginLeft: 12 },
   scroll: { paddingTop: 4, paddingBottom: 24 },
   footer: { paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
-  sheet: { paddingTop: 20, paddingHorizontal: 20, gap: 12 },
+  sheet: { paddingTop: 20, paddingHorizontal: 20, gap: 12, flexShrink: 1 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: -8, minHeight: 48 },
   sheetBody: { gap: 12, paddingBottom: 4 },
-  noGrow: { flexGrow: 0 },
+  noGrow: { flexGrow: 0, flexShrink: 1 },
 });

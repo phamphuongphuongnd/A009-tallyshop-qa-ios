@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { CalendarDays, DatabaseBackup, Tags } from 'lucide-react-native';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
@@ -13,6 +14,7 @@ import {
   EmptyState,
   EstTag,
   Footer,
+  useLayoutInfo,
   IconChevronRight,
   IconImport,
   IconListings,
@@ -33,11 +35,13 @@ import {
 } from '@/ui';
 
 import { DataBoundary, GuideLink, ScreenFrame } from '../../profit/components/bits';
-import { usePeriodViewReady, useWarmPeriodViews } from '@/state';
+import { markStartup } from '@/services/startupTrace';
+import { releaseIdleQueue, usePeriodViewReady, useWarmPeriodViews } from '@/state';
 
 import { AddMenu, FAB_SPACE, FabClear, TabLoading, TabScreenHeader, themeShopColor, useSnackbarAboveFab } from '../../shell';
 import { useListingMeta, useWarmListingTable } from '../../profit/useProfit';
 import type { OverviewView, ReminderCard as Reminder, ReminderKind } from '../overview';
+import { remindersAfterHero } from '../overview';
 import { useOverview } from '../useOverview';
 
 /** Hundredths → "1.90×" (exact, engine); null → "—" or the given text ("n/a"). */
@@ -84,6 +88,26 @@ function OverviewBody() {
   const { vm, sp, model, view, dismiss } = useOverview();
   useWarmListingTable(model, view, sp);
   useWarmPeriodViews(model, sp);
+  // B-109 (AX3, iPhone SE): at very large text the header + reminder cards filled the first screen — numbers first.
+  const { fontScale, stacked } = useLayoutInfo();
+  const heroFirst = remindersAfterHero(fontScale) && !vm.empty;
+  const reminders = vm.reminders.map((r) => (
+    <ReminderCard
+      key={r.id}
+      compact={stacked}
+      icon={REMINDER_ICONS[r.kind]}
+      text={r.text}
+      action={r.actionLabel}
+      onAction={reminderAction(r)}
+      onDismiss={() => dismiss(r.id)}
+    />
+  ));
+  // B-20 startup trace (1A): the numbers are committed on screen — logged once per app start (markStartup ignores repeats).
+  useEffect(() => {
+    markStartup('numbers');
+    // B-35: work done ahead (idle queue) waits for this moment.
+    releaseIdleQueue();
+  }, []);
   const meta = useListingMeta();
   const { colors } = useTheme();
   useSnackbarAboveFab();
@@ -93,16 +117,7 @@ function OverviewBody() {
       <TabScreenHeader sp={sp} />
       <ScrollView contentContainerStyle={{ paddingBottom: FAB_SPACE }}>
         <Content>
-          {vm.reminders.map((r) => (
-            <ReminderCard
-              key={r.id}
-              icon={REMINDER_ICONS[r.kind]}
-              text={r.text}
-              action={r.actionLabel}
-              onAction={reminderAction(r)}
-              onDismiss={() => dismiss(r.id)}
-            />
-          ))}
+          {heroFirst ? null : reminders}
 
           {vm.empty ? (
             <FabClear>
@@ -119,6 +134,7 @@ function OverviewBody() {
             <>
               <Hero vm={vm} isAll={sp.isAll} />
               <Tiles vm={vm} />
+              {heroFirst ? reminders : null}
               {vm.shopRows.length > 0 ? (
                 <ListGroup>
                   {vm.shopRows.map((s) => (

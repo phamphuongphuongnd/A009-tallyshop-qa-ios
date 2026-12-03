@@ -263,11 +263,12 @@ export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onSt
 
   const tDb = nowMs();
   let connection = 'main';
+  let written = { statements: 0, bound: 0 };
   try {
     const raw = openRestoreConnection(deps);
     connection = raw.close ? 'own' : 'main';
     try {
-      await bulkReplaceAllData(raw, merged, onProgress);
+      written = await bulkReplaceAllData(raw, merged, onProgress);
     } finally {
       raw.close?.();
     }
@@ -295,6 +296,8 @@ export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onSt
     dbWriteMs: tFiles - tDb,
     connection,
     rows: dumpRowCount(merged),
+    insertStatements: written.statements,
+    boundValues: written.bound,
     moveFilesMs: tEnd - tFiles,
   });
 }

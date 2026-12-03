@@ -1,17 +1,62 @@
 import ExpoModulesCore
 import Foundation
+import UIKit
+
+/** Settles the share promise once, from whichever dismissal callback fires first. */
+private final class ShareDismissal: NSObject, UIPopoverPresentationControllerDelegate, UIAdaptivePresentationControllerDelegate {
+  private var onDone: (() -> Void)?
+  init(onDone: @escaping () -> Void) { self.onDone = onDone }
+  func finish() {
+    guard let done = onDone else { return }
+    onDone = nil
+    done()
+  }
+  func popoverPresentationControllerDidDismissPopover(_ popoverPresentationController: UIPopoverPresentationController) { finish() }
+  func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish() }
+}
 
 /**
  * iOS only.
  * - A008 G-05: the database and listing photos stay out of iCloud / computer backups (Android has
  *   allowBackup=false). The flag is set on the folders: everything inside them is excluded.
+ * - B-111: `shareFile` — the share sheet with a promise that ALWAYS settles. expo-sharing's resolves only from
+ *   UIActivityViewController's completion handler, which an iPad popover closed by tapping outside it never calls, so
+ *   S-23 never got to ask "Did you save the backup?" (and the App lock stayed suspended). A popover / sheet dismissal
+ *   delegate settles it too.
  * - G-06: the "Automatic backup" folder picked with expo-file-system's Directory.pickDirectoryAsync is a
  *   security-scoped URL that dies with the process; a bookmark (kept in settings) reopens it on every launch and in
  *   the background task. Same design as A006 modules/backup-folder.
  */
 public class IosFilesModule: Module {
+  /** Kept alive while a share sheet is up (delegates are weak). */
+  private var shareDismissal: ShareDismissal?
+
   public func definition() -> ModuleDefinition {
     Name("TallyshopIosFiles")
+
+    /** The share sheet for one local file; resolves when it is closed however it was closed (sent, cancelled, tapped outside). */
+    AsyncFunction("shareFile") { (url: URL, title: String, promise: Promise) in
+      guard let top = self.appContext?.utilities?.currentViewController() else {
+        throw NSError(domain: "IosFiles", code: 2, userInfo: [NSLocalizedDescriptionKey: "No view controller to present from"])
+      }
+      let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+      if !title.isEmpty { activity.title = title }
+      let dismissal = ShareDismissal { [weak self] in
+        self?.shareDismissal = nil
+        promise.resolve(nil)
+      }
+      self.shareDismissal = dismissal
+      activity.completionWithItemsHandler = { _, _, _, _ in dismissal.finish() }
+      activity.presentationController?.delegate = dismissal
+      if let popover = activity.popoverPresentationController {
+        popover.sourceView = top.view
+        popover.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+        popover.permittedArrowDirections = []
+        popover.delegate = dismissal
+      }
+      top.present(activity, animated: true)
+    }
+    .runOnQueue(.main)
 
     /** Marks a file or folder (and so everything in it) as not backed up to iCloud / a computer. */
     Function("excludeFromBackup") { (uri: URL) throws in

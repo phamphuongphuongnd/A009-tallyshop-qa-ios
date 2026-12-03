@@ -1,7 +1,7 @@
 import DateTimePicker, { DateTimePickerAndroid, type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { Percent } from 'lucide-react-native';
 import { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { themeShopColor } from '@/features/shell';
 import { t } from '@/i18n';
@@ -10,6 +10,7 @@ import { routes } from '@/routes';
 import { router } from '@/services/router';
 import { useShopAndPeriod } from '@/state';
 import { useTheme } from '@/theme';
+import { IS_ANDROID } from '@/ui/platform';
 import { Button, ConfirmDialog, ListGroup, ListRow, Overline, ReminderCard, Sheet, Switch, Txt, showSnackbar, IconCheck, IconAllShops, IconAppearance, IconArchive, IconBell, IconClock, IconDownload, IconFile, IconGuide, IconInfo, IconLock, IconShieldCheck, IconShop } from '@/ui';
 
 import {
@@ -239,7 +240,7 @@ function WeeklyReminderSheet({
         ))}
       </ListGroup>
       <Txt variant="label">{t('system:s22.weeklyAdsTime')}</Txt>
-      {Platform.OS === 'android' ? (
+      {IS_ANDROID ? (
         <Button
           variant="secondary"
           block

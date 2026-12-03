@@ -58,11 +58,22 @@ export interface OnboardingLayout {
   actionsInScroll: boolean;
 }
 
-export function onboardingLayout(fontScale: number, pageHeight: number): OnboardingLayout {
+/** Text at or above this scale (Android 160 %+, iOS AX1+) is "large": page 3's actions scroll with the page. */
+export const ONBOARDING_LARGE_TEXT = 1.6;
+
+/**
+ * `viewport` = the window (dp): a short screen (< 640 tall, e.g. 320 × 568) also scrolls the actions with the page,
+ * since their fixed block would take most of it. The room measured between Skip and the dots (`pageHeight`) only picks
+ * the compact illustration — it must not decide where the actions live, because it changes when they move.
+ */
+export function onboardingLayout(fontScale: number, pageHeight: number, viewport?: { width: number; height: number }): OnboardingLayout {
   // iOS AX3 ≈ 2.35× and up: no room. Android's largest (200 %) keeps it, compact (the CSV row must stay readable).
   if (fontScale > 2.05) return { illustration: 'none', actionsInScroll: true };
-  if (fontScale >= 1.6 || (pageHeight > 0 && pageHeight < 520)) return { illustration: 'compact', actionsInScroll: false };
-  return { illustration: 'full', actionsInScroll: false };
+  // B-36: at 200 % on an A13 the fixed block (Set up / Explore / Not affiliated, all wrapped) left the pages ~360 dp and
+  // the last lines of the text ended up under the dots — from large text on the actions scroll with the page too.
+  const actionsInScroll = fontScale >= ONBOARDING_LARGE_TEXT || (!!viewport && viewport.height > 0 && viewport.height < 640) || (!!viewport && viewport.width > 0 && viewport.width < 340 && fontScale > 1.15);
+  if (fontScale >= ONBOARDING_LARGE_TEXT || (pageHeight > 0 && pageHeight < 520)) return { illustration: 'compact', actionsInScroll };
+  return { illustration: 'full', actionsInScroll };
 }
 
 const PAGE_KEYS = ['p1', 'p2', 'p3'] as const;

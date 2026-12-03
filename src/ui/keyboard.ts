@@ -10,7 +10,9 @@
  *   fields always keep their height.
  */
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react';
-import { Dimensions, Keyboard, Platform, View, type KeyboardMetrics } from 'react-native';
+import { Dimensions, Keyboard, View, type KeyboardMetrics } from 'react-native';
+
+import { IS_IOS } from './platform';
 
 type ViewRef = ComponentRef<typeof View>;
 
@@ -59,7 +61,7 @@ export function useKeyboardOverlap(ref: RefObject<ViewRef | null>): { overlap: n
       keyboard.current = Keyboard.metrics?.() ?? null;
       measure();
     }
-    const ios = Platform.OS === 'ios';
+    const ios = IS_IOS;
     const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
       keyboard.current = e.endCoordinates;
       measure();

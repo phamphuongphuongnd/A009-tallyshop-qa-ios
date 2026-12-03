@@ -192,7 +192,8 @@
     "oneOff": "One-off",
     "repeatsCap": "Repeats monthly",
     "edit": "Edit {{name}}",
-    "addShort": "Add"
+    "addShort": "Add",
+    "repeatedUntil": "Repeated until {{month}}"
   },
   "s19a": {
     "title": "Overhead",

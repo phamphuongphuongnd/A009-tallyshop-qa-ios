@@ -1,6 +1,7 @@
 /** Ad entries in a period and the Estimated split of whole-shop entries (product.md §3.5). */
 import { daysInclusive, overlapDays } from './dates';
 import { allocate, mulDivRound } from './money';
+import { boundedMemo } from './lru';
 import { firstOnOrAfter, type EngineModel } from './model';
 import type { AdEntry, Id, IsoDate, Period } from './types';
 
@@ -81,7 +82,14 @@ export function listingRevenueInRange(model: EngineModel, shopId: Id, range: Per
   return res;
 }
 
-/** Split amounts over the shop's Listings by revenue in [from, to]; null when no Listing sold in the range. */
+/** Whole-shop entries of a year view (200 on the 5k data set) + the pro-rated ones of a few other periods. */
+const SPLITS_KEPT = 500;
+
+/**
+ * Split amounts over the shop's Listings by revenue in [from, to]; null when no Listing sold in the range.
+ * Only Listings with revenue take part (zero weights get 0 anyway, and the leftover cents never go to them), and the
+ * result is kept per model: the same whole-shop entry is split with the same amounts in every period that holds it.
+ */
 export function estimatedSplit(
   model: EngineModel,
   shopId: Id,
@@ -91,15 +99,30 @@ export function estimatedSplit(
   adRevenueCents: number,
   adOrders = 0,
 ): SplitShare[] | null {
+  const memo = boundedMemo<SplitShare[] | null>(model, 'estimatedSplit', SPLITS_KEPT);
+  const key = `${typeof shopId}:${String(shopId)}|${from}|${to}|${spendCents}|${adRevenueCents}|${adOrders}`;
+  const cached = memo.get(key);
+  if (cached !== undefined) return cached;
   const { ids, revenue } = listingRevenueInRange(model, shopId, { from, to });
-  if (!revenue.some((r) => r > 0)) return null;
-  const sp = allocate(spendCents, revenue);
-  const ar = allocate(adRevenueCents, revenue);
-  const ao = allocate(adOrders, revenue);
-  const out: SplitShare[] = [];
-  ids.forEach((id, i) => {
-    if (revenue[i] > 0) out.push({ listingId: id, revenueInRange: revenue[i], spendCents: sp[i], adRevenueCents: ar[i], adOrders: ao[i] });
-  });
+  const pos: number[] = [];
+  const weights: number[] = [];
+  for (let i = 0; i < revenue.length; i++) {
+    if (revenue[i] > 0) {
+      pos.push(i);
+      weights.push(revenue[i]);
+    }
+  }
+  let out: SplitShare[] | null = null;
+  if (pos.length > 0) {
+    const sp = allocate(spendCents, weights);
+    const ar = allocate(adRevenueCents, weights);
+    const ao = allocate(adOrders, weights);
+    out = new Array<SplitShare>(pos.length);
+    for (let k = 0; k < pos.length; k++) {
+      out[k] = { listingId: ids[pos[k]], revenueInRange: weights[k], spendCents: sp[k], adRevenueCents: ar[k], adOrders: ao[k] };
+    }
+  }
+  memo.set(key, out);
   return out;
 }
 
@@ -145,8 +168,11 @@ export function adsInPeriod(model: EngineModel, shopId: Id, period: Period): Sho
       continue;
     }
     for (const sh of split) {
+      // Plain literal, not `{ ...base }`: ~17k of these per year view on the 5k data set (spread is slow on Hermes).
       add(forListing(sh.listingId), {
-        ...base,
+        entry: e,
+        overlapDays: ov,
+        entryDays,
         kind: 'split',
         spendCents: sh.spendCents,
         adRevenueCents: sh.adRevenueCents,

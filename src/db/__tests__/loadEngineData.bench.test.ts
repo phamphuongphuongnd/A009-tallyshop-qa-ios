@@ -36,19 +36,56 @@ function retainedMb(fn: () => unknown): number | null {
   return (after - before) / 1048576;
 }
 
+/** Values the old path hands across the native bridge one by one (rows × columns), counted from the SELECT lists. */
+function bridgeValues(db: AppDb, shopIds?: number[]) {
+  let values = 0;
+  let strings = 0;
+  const calls: { sql: string; ms: number }[] = [];
+  const real = db.values.bind(db);
+  (db as { values: unknown }).values = ((q: unknown) => {
+    const out = (real as (x: unknown) => unknown[][])(q);
+    const text = JSON.stringify(q);
+    if (text.includes('json_group_array')) strings++;
+    else values += out.length * (out[0]?.length ?? 0);
+    calls.push({ sql: text.slice(0, 0), ms: 0 });
+    return out;
+  }) as never;
+  return {
+    run(mode: 'json' | 'rows') {
+      values = 0;
+      strings = 0;
+      calls.length = 0;
+      loadEngineData(db, { shopIds, throughMonth: '2026-12', read: mode });
+      return { values, strings, queries: calls.length };
+    },
+    restore() {
+      (db as { values: unknown }).values = real;
+    },
+  };
+}
+
 function bench(db: AppDb, label: string, shopIds?: number[]) {
   const lines: string[] = [];
-  const total = time(() => loadEngineData(db, { shopIds, throughMonth: '2026-12' }));
-  const mb = retainedMb(() => loadEngineData(db, { shopIds, throughMonth: '2026-12' }));
-  lines.push(`${label}: loadEngineData median ${total.ms.toFixed(1)} ms · retained ${mb === null ? 'n/a' : mb.toFixed(1) + ' MB'}`);
-  // Per table, through the same filter loadEngineData builds.
-  const data = total.value;
+  const old = time(() => loadEngineData(db, { shopIds, throughMonth: '2026-12', read: 'rows' }));
+  const neu = time(() => loadEngineData(db, { shopIds, throughMonth: '2026-12', read: 'json' }));
+  const mbOld = retainedMb(() => loadEngineData(db, { shopIds, throughMonth: '2026-12', read: 'rows' }));
+  const mbNew = retainedMb(() => loadEngineData(db, { shopIds, throughMonth: '2026-12', read: 'json' }));
+  const probe = bridgeValues(db, shopIds);
+  const before = probe.run('rows');
+  const after = probe.run('json');
+  probe.restore();
+  const fmt = (mb: number | null) => (mb === null ? 'n/a' : `${mb.toFixed(1)} MB`);
+  lines.push(
+    `${label}: rows ${old.ms.toFixed(1)} ms · ${before.queries} queries, ${before.values} values over the bridge · retained ${fmt(mbOld)}`,
+    `${' '.repeat(label.length)}  json ${neu.ms.toFixed(1)} ms · ${after.queries} queries, ${after.strings} strings (+0 values) · retained ${fmt(mbNew)}`,
+  );
   for (const k of Object.keys(ENGINE_LOADERS) as (keyof typeof ENGINE_LOADERS)[]) {
-    const t = time(() => ENGINE_LOADERS[k](db, engineFilter(shopIds, '2026-12')), 5);
-    lines.push(`  ${k.padEnd(13)} ${String(data[k].length).padStart(6)} rows ${t.ms.toFixed(1).padStart(7)} ms`);
+    const a = time(() => ENGINE_LOADERS[k](db, engineFilter(shopIds, '2026-12', 'rows')), 5);
+    const b = time(() => ENGINE_LOADERS[k](db, engineFilter(shopIds, '2026-12', 'json')), 5);
+    lines.push(`  ${k.padEnd(13)} ${String(neu.value[k].length).padStart(6)} rows   rows ${a.ms.toFixed(1).padStart(6)} ms   json ${b.ms.toFixed(1).padStart(6)} ms`);
   }
   process.stdout.write(`${lines.join('\n')}\n`);
-  return data;
+  return neu.value;
 }
 
 (RUN ? describe : describe.skip)('loadEngineData benchmark (B-11 / B-12)', () => {

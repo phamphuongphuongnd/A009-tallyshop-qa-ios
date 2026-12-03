@@ -31,6 +31,7 @@ jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
   useLocalSearchParams: () => mockParams.current,
   useFocusEffect: () => undefined,
+  useNavigation: () => ({ addListener: () => () => undefined }),
 }));
 jest.mock('@/ui/Overlays', () => ({
   ...jest.requireActual('@/ui/Overlays'),
@@ -78,9 +79,13 @@ async function render(el: ReactElement, preference: ThemePreference = 'light') {
       </SafeAreaProvider>,
     );
   });
-  // Perf round 2: the numbers / lower sections come one frame after the header + skeleton (`useAfterFrame`).
+  // Perf round 2: the numbers / lower sections come one frame after the header + skeleton (`useAfterFrame`);
+  // B-21: S-07's lower part after the push animation (fallback 650 ms here, no navigator).
   await act(async () => {
     jest.advanceTimersByTime(50);
+  });
+  await act(async () => {
+    jest.advanceTimersByTime(700);
   });
   return root;
 }

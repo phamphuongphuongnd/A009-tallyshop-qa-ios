@@ -124,9 +124,36 @@ describe.each<'light' | 'dark'>(['light', 'dark'])('UI kit renders — %s', (sch
     walk(r.container.toJSON());
     const period = nodes.find((n) => n.text === 'Nov 2026')!;
     expect(period.props.numberOfLines).toBeUndefined();
+    // B-109: pill text stops growing at ×1.5, shop name on one line.
+    expect(period.props.maxFontSizeMultiplier).toBe(1.5);
+    const shop = nodes.find((n) => n.text === 'Import Test')!;
+    expect(shop.props).toMatchObject({ maxFontSizeMultiplier: 1.5, numberOfLines: 1 });
     const overview = nodes.find((n) => n.text === 'Overview')!;
     expect(overview.props).toMatchObject({ allowFontScaling: false, numberOfLines: 1 });
     expect(labels(r.container.toJSON())).toEqual(expect.arrayContaining(['Shop: Import Test', 'Period: Nov 2026', 'Overview', 'Payouts']));
+  });
+
+  it('B-109: compact ReminderCard — one line + text action, capped scale, full text as label', async () => {
+    const r = await render(
+      <>
+        <ReminderCard text="No ad spend entered for Nov 17–30" action="Add ad spend" onAction={() => {}} onDismiss={() => {}} compact />
+        <ReminderCard text="No ad spend entered for Nov 17–30" action="Add ad spend" onAction={() => {}} />
+      </>,
+      scheme,
+    );
+    const json = r.container.toJSON();
+    const flatNodes: { type?: string; props: Record<string, unknown>; text: string }[] = [];
+    const walk = (n: unknown) => {
+      if (!n || typeof n !== 'object') return;
+      const x = n as { type?: string; props?: Record<string, unknown>; children?: unknown[] };
+      flatNodes.push({ type: x.type, props: x.props ?? {}, text: texts(x) });
+      (x.children ?? []).forEach(walk);
+    };
+    walk(json);
+    const line = flatNodes.find((n) => n.type === 'Text' && n.text === 'No ad spend entered for Nov 17–30' && n.props.numberOfLines === 1)!;
+    expect(line.props).toMatchObject({ maxFontSizeMultiplier: 1.3, accessibilityLabel: 'No ad spend entered for Nov 17–30' });
+    const buttons = flatNodes.filter((n) => n.props.accessibilityRole === 'button' && n.props.accessibilityLabel === 'Add ad spend');
+    expect(buttons).toHaveLength(2);
   });
 
   it('date fields: formatted value, "From the beginning", month grid, range error under the pair', async () => {

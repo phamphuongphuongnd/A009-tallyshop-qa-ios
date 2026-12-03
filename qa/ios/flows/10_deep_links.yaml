@@ -3,6 +3,7 @@ name: 10_deep_links
 ---
 # tallyshop:// links (docs/ROUTES.md): guide article, weekly ad-spend reminder target, listings filter, backup reminder.
 - runFlow: common/launch.yaml
+- runFlow: common/last_month.yaml
 - openLink: tallyshop://guide/offsite-ads
 - runFlow: common/open_link_confirm.yaml
 - extendedWaitUntil:

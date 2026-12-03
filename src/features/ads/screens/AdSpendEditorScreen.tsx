@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { IS_IOS } from '@/ui/platform';
 
 import { db } from '@/db/client';
 import { listAdEntries } from '@/db/repos/entries';
@@ -113,11 +114,15 @@ function Gate() {
   );
 }
 
+/** Largest text scale for the S-16 title bar (title 20 → 30 at most, still a heading at AX sizes). */
+const TITLE_MAX_SCALE = 1.5;
+
 function Bar({ title, onSave }: { title: string; onSave?: () => void }) {
   return (
     <View style={styles.bar}>
       <IconButton icon={IconClose} accessibilityLabel={t('common:actions.close')} onPress={() => router.back()} />
-      <Txt variant="title" accessibilityRole="header" style={styles.flex}>
+      {/* B-109: at AX3 the title squeezed between ✕ and Save broke inside words ("Ad / spe / nd") — capped scale, 2 lines. */}
+      <Txt variant="title" accessibilityRole="header" style={styles.barTitle} maxFontSizeMultiplier={TITLE_MAX_SCALE} numberOfLines={2}>
         {title}
       </Txt>
       {onSave ? <TextButton label={t('common:actions.save')} onPress={onSave} /> : null}
@@ -176,7 +181,7 @@ function Editor({ initial, editing }: { initial: () => AdDraft; editing?: boolea
   const active = listings.filter((l) => !l.archivedAt);
 
   return (
-    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={styles.flex} behavior={IS_IOS ? 'padding' : undefined}>
       <Bar title={editing ? t('profit:s16.editTitle') : t('profit:s16.title')} onSave={() => save()} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         <Content>
@@ -355,6 +360,7 @@ function ListingSelect({ name, onPress, error }: { name: string | null; onPress:
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4, paddingRight: 8, minHeight: 52 },
+  barTitle: { flex: 1, minWidth: 0 },
   scroll: { paddingBottom: 24 },
   dates: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   rowHead: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },

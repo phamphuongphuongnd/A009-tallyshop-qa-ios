@@ -48,6 +48,17 @@ describe('S-19 list', () => {
     ]);
   });
 
+  it('B-33: a series switched off reads "repeated until" on its months, not "repeats monthly"', () => {
+    const { db, shopId } = setup();
+    const o = add(db, shopId, { name: 'Etsy Plus', amountCents: 1000, repeats: true, month: '2026-09' });
+    saveOverhead(db, shopId, { ...overheadFormOf(o), repeats: false }, { id: o.id, viewedMonth: '2026-10' });
+    const months = overheadMonths(db, shopId, '2026-12');
+    expect(months.map((m) => [m.month, m.items[0].repeating, m.items[0].repeatedUntil])).toEqual([
+      ['2026-10', false, '2026-10'],
+      ['2026-09', false, '2026-10'],
+    ]);
+  });
+
   it('empty shop → no months ("No overheads")', () => {
     const { db, shopId } = setup();
     expect(overheadMonths(db, shopId, '2026-12')).toEqual([]);

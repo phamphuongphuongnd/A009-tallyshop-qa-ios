@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { FormHeader, ScreenRoot } from '@/features/shops/components/layout';
-import { thisMonth } from '@/features/shops/logic/common';
+import { formatMonth, thisMonth } from '@/features/shops/logic/common';
 import { t } from '@/i18n';
 import { parseId } from '@/routes';
 import { router } from '@/services/router';
@@ -33,7 +33,14 @@ export default function OverheadsScreen() {
     setDirty(false);
   };
   const sub = (i: OverheadMonthItem) =>
-    [i.overhead.chargedByEtsy ? t('listings:s19.chargedByEtsyCap') : null, i.repeating ? t('listings:s19.repeatsMonthly') : t('listings:s19.oneOff')]
+    [
+      i.overhead.chargedByEtsy ? t('listings:s19.chargedByEtsyCap') : null,
+      i.repeating
+        ? t('listings:s19.repeatsMonthly')
+        : i.repeatedUntil
+          ? t('listings:s19.repeatedUntil', { month: formatMonth(i.repeatedUntil) })
+          : t('listings:s19.oneOff'),
+    ]
       .filter(Boolean)
       .join(' · ');
 

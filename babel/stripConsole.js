@@ -1,13 +1,13 @@
 /**
  * Babel plugin (production only): drops `console.log / info / debug` statements from the app's own code (src/, app/).
  * console.warn / console.error stay (error reporting), node_modules are untouched, and src/backup/trace.ts keeps its
- * `[tallyshop-perf]` lines (2E B-17: read with `adb logcat -s ReactNativeJS | grep tallyshop-perf`) until 2E turns the
- * trace off. Dev builds and Jest keep every console call (caller.isDev is not false there).
+ * `[tallyshop-perf]` lines (2E B-17 backup trace, B-20 startup trace in src/services/startupTrace.ts) until they are
+ * turned off. Dev builds and Jest keep every console call (caller.isDev is not false there).
  */
 const path = require('path');
 
 const DROP = new Set(['log', 'info', 'debug']);
-const KEEP_FILES = [path.join('src', 'backup', 'trace.ts')];
+const KEEP_FILES = [path.join('src', 'backup', 'trace.ts'), path.join('src', 'services', 'startupTrace.ts')];
 
 module.exports = function stripConsole() {
   return {

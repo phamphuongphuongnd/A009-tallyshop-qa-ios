@@ -1,6 +1,6 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useState, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from '@/i18n';
@@ -14,6 +14,7 @@ import { stackRows, TOUCH_MIN, useLayoutInfo } from './layout';
 import { Sheet } from './Overlays';
 import { clampIso, dateToIso, isoToDate, rangeOrderError } from './dates';
 import { Txt } from './Txt';
+import { IS_ANDROID, IS_IOS } from './platform';
 
 /**
  * Date inputs (Field.md): ISO strings only ('YYYY-MM-DD', months 'YYYY-MM'), never Date objects in state — no time
@@ -48,7 +49,7 @@ function useDatePicker({ value, onChange, min, max, allowBeginning, beginningLab
   const beginning = beginningLabel ?? t('ui:date.beginning');
 
   const open = () => {
-    if (Platform.OS === 'android') {
+    if (IS_ANDROID) {
       DateTimePickerAndroid.open({
         value: start,
         mode: 'date',
@@ -67,7 +68,7 @@ function useDatePicker({ value, onChange, min, max, allowBeginning, beginningLab
   };
 
   const modal =
-    Platform.OS === 'ios' ? (
+    IS_IOS ? (
       <Modal visible={iosOpen} transparent animationType="fade" onRequestClose={() => setIosOpen(false)}>
         <Pressable
           style={[StyleSheet.absoluteFill, { backgroundColor: FIXED.scrim }]}

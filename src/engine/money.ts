@@ -71,7 +71,17 @@ export function allocate(total: number, weights: readonly number[]): number[] {
     rem[i] = p - base * W;
     left -= base;
   }
-  // Hand out the leftover cents (< n) one by one: largest remainder first, earlier index on ties.
+  // Hand out the leftover cents (< n): largest remainder first, earlier index on ties.
+  if (left > 0 && n > 8) {
+    // One sort instead of a rescan per leftover cent (O(n·left): ~4,000 steps for 100 listings, A13 allocate 331 ms
+    // for one year view). The same cents go to the same parts: "current largest, earlier on ties, then -1" is the
+    // order (rem desc, index asc), and left < number of parts with a remainder.
+    const order = new Array<number>(n);
+    for (let i = 0; i < n; i++) order[i] = i;
+    order.sort((a, b) => rem[b] - rem[a] || a - b);
+    for (let k = 0; k < left; k++) out[order[k]]++;
+    return out;
+  }
   while (left > 0) {
     let best = 0;
     for (let i = 1; i < n; i++) if (rem[i] > rem[best]) best = i;

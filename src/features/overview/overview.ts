@@ -289,3 +289,11 @@ export function buildOverview(model: EngineModel, view: AllShopsPeriodResult, o:
     reminders: buildReminders(model, view, o),
   };
 }
+
+/** Text scale from which S-04 shows the hero + tiles before the reminder cards (B-109: iOS AX sizes start ≈ 1.6). */
+export const REMINDERS_AFTER_HERO_SCALE = 1.6;
+
+/** B-109: at very large text the reminder cards alone fill the first screen → numbers first, reminders below. */
+export function remindersAfterHero(fontScale: number): boolean {
+  return fontScale >= REMINDERS_AFTER_HERO_SCALE;
+}

@@ -104,6 +104,22 @@ function groupRows(g: Omit<AdEntryGroup, 'text' | 'title' | 'subtitle'>): { titl
   return { title: t('profit:s15.groupTitleWhole', { range }), subtitle: t(g.shopLevel ? 'profit:s15.groupSubShopLevel' : 'profit:s15.groupSubWhole') };
 }
 
+/**
+ * text / title / subtitle are worked out when a row first reads them (the list draws ~15 of ~1,000 groups): three
+ * i18next calls per group were ~250 of buildAdsView's 265 ms in a year view (jest; the A13 profile shows `translate`
+ * in the All shops path). Enumerable getters, so spreading / toEqual see the same values as before.
+ */
+function withLazyTexts(g: Omit<AdEntryGroup, 'text' | 'title' | 'subtitle'>): AdEntryGroup {
+  let text: string | undefined;
+  let rows: { title: string; subtitle: string } | undefined;
+  Object.defineProperties(g, {
+    text: { enumerable: true, get: () => (text ??= groupText(g)) },
+    title: { enumerable: true, get: () => (rows ??= groupRows(g)).title },
+    subtitle: { enumerable: true, get: () => (rows ??= groupRows(g)).subtitle },
+  });
+  return g as AdEntryGroup;
+}
+
 export function groupAdEntries(view: AllShopsPeriodResult, shopNames: ReadonlyMap<Id, ShopMeta> | null): AdEntryGroup[] {
   const groups = new Map<string, Omit<AdEntryGroup, 'text' | 'title' | 'subtitle'>>();
   for (const s of view.shops) {
@@ -142,7 +158,7 @@ export function groupAdEntries(view: AllShopsPeriodResult, shopNames: ReadonlyMa
   return [...groups.values()]
     // Oldest range first (as the mockup: "Nov 1–30 · By listing" above "Nov 16–30 · Whole shop"); By listing first on ties.
     .sort((a, b) => (a.from !== b.from ? (a.from < b.from ? -1 : 1) : a.to !== b.to ? (a.to < b.to ? -1 : 1) : a.kind === b.kind ? 0 : a.kind === 'byListing' ? -1 : 1))
-    .map((g) => ({ ...g, text: groupText(g), ...groupRows(g) }));
+    .map(withLazyTexts);
 }
 
 export interface AdsViewOptions {

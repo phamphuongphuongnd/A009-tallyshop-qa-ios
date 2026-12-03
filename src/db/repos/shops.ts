@@ -1,4 +1,4 @@
-import { asc, count, eq, inArray, isNull } from 'drizzle-orm';
+import { asc, count, eq, inArray, sql } from 'drizzle-orm';
 
 import { usStandardFees } from '../feeDefaults';
 import type { FileStore } from '../files';
@@ -38,8 +38,35 @@ const normName = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 
 /** Shops in the switcher's order (S-03 drag to sort). Archived ones only when asked ("Archived (1)"). */
 export function listShops(db: AppDb, opts: { includeArchived?: boolean } = {}): Shop[] {
-  const q = db.select().from(shops);
-  return (opts.includeArchived ? q : q.where(isNull(shops.archivedAt))).orderBy(asc(shops.sort), asc(shops.id)).all();
+  // Raw SQL + a hand mapping (perf, 2C): the drizzle select + row mapping was ~100 ms of JS on the A13 each time a tab
+  // opened (shared shop state reads this on every screen). Same rows as `db.select().from(shops)` — tested against it.
+  const rows = db.values<ShopRow>(
+    sql`SELECT id, name, etsy_shop, color, offsite_bp, offsite_opted_out, labor_on, labor_rate_cents, track_from,
+        opening_balance_cents, archived_at, sort, is_sample, created_at FROM shops
+        ${opts.includeArchived ? sql`` : sql`WHERE archived_at IS NULL`} ORDER BY sort, id`,
+  );
+  return rows.map(shopOfRow);
+}
+
+type ShopRow = [number, string, string | null, string, number, number, number, number, string, number, string | null, number, number, string];
+
+function shopOfRow(r: ShopRow): Shop {
+  return {
+    id: r[0],
+    name: r[1],
+    etsyShop: r[2],
+    color: r[3] as ShopColor,
+    offsiteBp: r[4],
+    offsiteOptedOut: !!r[5],
+    laborOn: !!r[6],
+    laborRateCents: r[7],
+    trackFrom: r[8],
+    openingBalanceCents: r[9],
+    archivedAt: r[10],
+    sort: r[11],
+    isSample: !!r[12],
+    createdAt: r[13],
+  };
 }
 
 export function getShop(db: AppDb, id: number): Shop | undefined {

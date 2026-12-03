@@ -10,10 +10,13 @@ import { ensureMigrated } from '@/db/migrate';
 import { LockGate } from '@/features/settings/screens/LockGate';
 import { excludeAppFilesFromIcloud } from '@/files/icloud';
 import { useLocked } from '@/lock';
-import { useNotificationSetup } from '@/notifications/startup';
+import { IOS_MODAL_SETTLE_MS } from '@/lock/settle';
+import { useNotificationSetup, useNotificationTaps } from '@/notifications/startup';
+import { runAfterStartup } from '@/services/afterStartup';
 import { router } from '@/services/router';
 import { useTheme } from '@/theme';
 import { Content, ErrorCard } from '@/ui';
+import { IS_IOS } from '@/ui/platform';
 
 import { currentAppGate, firstShopBackLeaves, gateRedirect, leftFirstShopByBack } from '../onboarding';
 import { leaveFirstShop, useAppGate } from '../index';
@@ -34,21 +37,22 @@ export function SystemGates({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    let prewarmTimer: ReturnType<typeof setTimeout> | null = null;
+    const cancels: (() => void)[] = [];
     ensureMigrated().then(
       () => {
         if (!alive) return;
         excludeAppFilesFromIcloud();
-        void registerBackupTask();
         setReady(true);
-        // Backup crypto self-checks while idle, not on the first "Open backup" (B-17).
-        prewarmTimer = setTimeout(prewarmBackupCrypto, 3000);
+        // B-35 (1A): after Overview's first numbers, not in the middle of its model build — the backup task
+        // registration, then the backup crypto self-checks while idle, not on the first "Open backup" (B-17).
+        cancels.push(runAfterStartup(() => void registerBackupTask()));
+        cancels.push(runAfterStartup(prewarmBackupCrypto, 3000));
       },
       () => alive && setFailed(true),
     );
     return () => {
       alive = false;
-      if (prewarmTimer) clearTimeout(prewarmTimer);
+      for (const c of cancels) c();
     };
   }, [attempt]);
 
@@ -74,13 +78,38 @@ function ReadyGates({ children }: { children: ReactNode }) {
   useNotificationSetup();
   const gate = useAppGate();
   const locked = useLocked();
+  const lockGone = useLockGone(locked);
   return (
     <LockGate>
       {children}
       <GateRedirect gate={gate} />
-      <NotificationPrePrompt enabled={gate === 'app' && !locked} />
+      <NotificationTaps appOpen={gate === 'app'} />
+      <NotificationPrePrompt enabled={gate === 'app' && !locked && lockGone} />
     </LockGate>
   );
+}
+
+/**
+ * true a moment after the lock screen has closed (iOS: the pre-prompt is a modal too and must not open while the lock
+ * screen's modal is still leaving — B-110).
+ */
+function useLockGone(locked: boolean): boolean {
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (locked) return;
+    const id = setTimeout(() => setGone(true), IS_IOS ? IOS_MODAL_SETTLE_MS : 0);
+    return () => {
+      clearTimeout(id);
+      setGone(false);
+    };
+  }, [locked]);
+  return gone;
+}
+
+/** Notification taps → their screen once the app can show it (B-34); its own component so route changes re-render only it. */
+function NotificationTaps({ appOpen }: { appOpen: boolean }) {
+  useNotificationTaps(appOpen);
+  return null;
 }
 
 /**

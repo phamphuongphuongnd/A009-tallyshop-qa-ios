@@ -1,19 +1,19 @@
 /**
  * S-18 Deposit editor (native formSheet route): `/payouts/deposits/new?shopId=` or `/payouts/deposits/[id]`.
  * Save checks > $0 and the same day + amount question; Delete closes the sheet and offers Undo (§5.0). Leaving with
- * changes asks "Discard changes?" (`useDiscardGuard`).
+ * changes asks "Discard changes?". Built on `SheetRoute` (B-107): the sheet shrinks to its height at any text size and
+ * Save sits in the header next to Cancel ("Add another" after the duplicate question).
  */
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet } from 'react-native';
 
 import { db } from '@/db/client';
 import { t } from '@/i18n';
 import { themeShopColor } from '@/features/shell';
 import { router } from '@/services/router';
 import { useShopAndPeriod } from '@/state';
-import { SheetSurface, Txt, showSnackbar, useDiscardGuard } from '@/ui';
+import { SheetRoute, Txt, showSnackbar } from '@/ui';
 
 import { DepositForm, parseId, type DepositFormValues } from '../components/DepositForm';
 import { removeDeposit, restoreDeposit, saveDeposit } from '../depositService';
@@ -26,10 +26,10 @@ export default function DepositEditorScreen() {
   const paramShop = parseId(params.shopId) as number | null;
   const sp = useShopAndPeriod();
   const deposit = useDeposit(id);
-  const insets = useSafeAreaInsets();
   const [dirty, setDirty] = useState(false);
   const [done, setDone] = useState(false);
-  const guard = useDiscardGuard(dirty && !done);
+  const [duplicate, setDuplicate] = useState(false);
+  const submit = useRef<(() => void) | null>(null);
 
   // Close once the guard is off (saved / deleted), so the discard question never shows for our own close.
   useEffect(() => {
@@ -41,11 +41,11 @@ export default function DepositEditorScreen() {
   // Deleted elsewhere (or a stale link): say so, nothing to edit.
   if (editing && !deposit && !done) {
     return (
-      <SheetSurface title={t('payouts:s18.title')} onCancel={close}>
+      <SheetRoute id="S-18" title={t('payouts:s18.title')} onCancel={close}>
         <Txt color="inkMuted" style={styles.missing}>
           {t('payouts:s18.notFound')}
         </Txt>
-      </SheetSurface>
+      </SheetRoute>
     );
   }
 
@@ -55,15 +55,21 @@ export default function DepositEditorScreen() {
     : { shopId: defaultShop, depositDate: sp.today, amountCents: null, note: '' };
 
   return (
-    <KeyboardAvoidingView id="S-18" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-      <SheetSurface title={t('payouts:s18.title')} onCancel={close}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, { paddingBottom: insets.bottom }]}>
+    <SheetRoute
+      id="S-18"
+      title={t('payouts:s18.title')}
+      onCancel={close}
+      primary={{ label: duplicate ? t('payouts:s18.addAnother') : t('payouts:s18.save'), onPress: () => submit.current?.() }}
+      dirty={dirty && !done}
+    >
           <DepositForm
             key={deposit ? `d${deposit.id}` : 'new'}
             initial={initial}
             editing={editing}
             shops={sp.activeShops.map((s) => ({ id: s.id, name: s.name, color: themeShopColor(s.color) }))}
             onDirtyChange={setDirty}
+            submitRef={submit}
+            onDuplicateChange={setDuplicate}
             onSave={(v, allowDuplicate) => {
               const r = saveDeposit(
                 db,
@@ -85,14 +91,10 @@ export default function DepositEditorScreen() {
                   }
             }
           />
-        </ScrollView>
-      </SheetSurface>
-      {guard}
-    </KeyboardAvoidingView>
+    </SheetRoute>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { paddingTop: 4, gap: 14 },
   missing: { paddingVertical: 16 },
 });

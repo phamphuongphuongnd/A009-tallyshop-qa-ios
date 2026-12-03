@@ -31,22 +31,9 @@ name: 07_deposit_sheet
 - waitForAnimationToEnd:
     timeout: 2000
 - takeScreenshot: ${LANE}_07b_deposit_keyboard
-# Largest text: with the number pad up "Save" is not on screen (B-107): scroll the sheet to it, then evidence + soft.
-- runFlow:
-    when:
-      true: ${LANE.includes('ax3')}
-    commands:
-      - scrollUntilVisible:
-          element:
-            text: "Save"
-          timeout: 20000
-          optional: true
-      - takeScreenshot: ${LANE}_07b2_save_after_scroll
-- runFlow:
-    when:
-      true: ${!LANE.includes('ax3')}
-    commands:
-      - assertVisible: "Save"
+# Largest text (B-107 fixed on dev): with the number pad up "Save" must be on screen on every lane.
+- takeScreenshot: ${LANE}_07b2_save_visible
+- assertVisible: "Save"
 - tapOn: "Save"
 - extendedWaitUntil:
     notVisible: "Amount"

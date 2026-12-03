@@ -138,14 +138,14 @@ describe('B-13 two connections on one WAL file (as on the phone)', () => {
     const { main, restoreConn, dump } = openPair();
     const file = path.join(dir, 'tallyshop.db');
     const raw = rawSqlite(restoreConn);
-    let prepared = 0;
+    let inserts = 0;
     // Like a process kill: the connection disappears with the transaction open (rows already written to the WAL).
     const killing: typeof raw = {
       exec: (sql) => raw.exec(sql),
       all: (sql) => raw.all(sql),
-      prepare(sql) {
-        if (++prepared === 4) restoreConn.close();
-        return raw.prepare(sql);
+      run(sql, params) {
+        if (++inserts === 4) restoreConn.close();
+        raw.run(sql, params);
       },
     };
     await expect(bulkReplaceAllData(killing, dump, undefined, false)).rejects.toThrow();

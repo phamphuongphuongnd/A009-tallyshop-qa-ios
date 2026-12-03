@@ -86,13 +86,16 @@ const checking = new WeakSet<LockStore>();
 /**
  * PIN pad submit. Wrong PINs in a row block entry for a while (`pinBlockedUntil`, shown as a countdown). The wait is
  * timed from when the wrong PIN is known (after the slow hash check), so the seller sees the full 30 s (B-07).
- * `now`: a clock, or a fixed time (tests).
+ * `now`: a clock, or a fixed time (tests). `beforeUnlock` runs after the PIN is right and before the lock lets go — the
+ * lock screen closes its PIN sheet there, so the lock screen and the sheet (two iOS modals) are never dismissed in the
+ * same moment (B-110).
  */
 export async function unlockWithPin(
   pin: string,
   settings: Pick<AppSettings, 'appPinHash'>,
   now: number | (() => number) = Date.now,
   store: LockStore = lockStore,
+  beforeUnlock?: () => Promise<void> | void,
 ): Promise<PinOutcome> {
   const clock = typeof now === 'number' ? () => now : now;
   if (checking.has(store)) return 'busy';
@@ -105,6 +108,11 @@ export async function unlockWithPin(
     checking.delete(store);
   }
   if (ok) {
+    try {
+      await beforeUnlock?.();
+    } catch {
+      // Only a courtesy wait: the PIN was right.
+    }
     store.dispatch({ type: 'unlocked' });
     return 'success';
   }

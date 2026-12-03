@@ -3,9 +3,11 @@ import { Modal, StyleSheet, View } from 'react-native';
 
 import { useAppGate } from '@/features/onboarding';
 import { t } from '@/i18n';
+import { settleModals } from '@/lock/settle';
 import { isLockVisible, lockShieldA11y, useAppLockGate, useAuthCapability, useLockScreen, usePrivacyCover, type AuthCapability, type PinOutcome } from '@/lock';
 import { useTheme } from '@/theme';
 import { AppMark, Button, LockScreen, Sheet, TextField, haptics, type UnlockMethod } from '@/ui';
+import { IS_IOS } from '@/ui/platform';
 
 /**
  * Root layout plug-in (app/_layout.tsx): the app's screens inside a shield + the S-24 lock screen over everything while
@@ -64,10 +66,18 @@ function LockedScreen() {
     }
   };
 
+  // B-110: a right PIN first closes the PIN sheet, and only after it has left does the lock screen (also a modal) go.
+  // Both leaving in one moment left iOS on an empty presented screen — blank, nothing in the accessibility tree.
+  const submitPin = (pin: string) =>
+    lock.submitPin(pin, async () => {
+      setPinOpen(false);
+      await settleModals(IS_IOS);
+    });
+
   return (
     <>
       <LockScreen method={screenMethod(cap)} onUnlock={() => void unlock()} busy={busy} />
-      <PinUnlockSheet visible={pinOpen} onClose={() => setPinOpen(false)} blockedUntil={lock.pinBlockedUntil} submit={lock.submitPin} />
+      <PinUnlockSheet visible={pinOpen} onClose={() => setPinOpen(false)} blockedUntil={lock.pinBlockedUntil} submit={submitPin} />
     </>
   );
 }

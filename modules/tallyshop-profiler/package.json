@@ -1,0 +1,6 @@
+{
+  "name": "tallyshop-profiler",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TEMPORARY (B-20): Hermes sampling profiler for release builds, driven by a flag file / deep link (docs/PROFILING.md)."
+}

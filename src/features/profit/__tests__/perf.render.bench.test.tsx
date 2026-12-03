@@ -14,6 +14,7 @@ import { savePeriodChoice, saveShopSelection } from '@/state/shopAndPeriodStore'
 import { markTablesChanged } from '@/db/useLive';
 import type { AppDb } from '@/db/types';
 import { seedBigData } from '@/db/testing/bigData';
+import { setStartupSink } from '@/services/startupTrace';
 import { ThemeProvider } from '@/theme';
 
 const mockParams: { current: Record<string, string> } = { current: {} };
@@ -83,7 +84,8 @@ jest.mock('@/features/orders/ordersList', () => {
   };
 });
 jest.mock('@/services/router', () => ({ router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true } }));
-jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), useLocalSearchParams: () => mockParams.current, useFocusEffect: () => undefined }));
+jest.mock('expo-router', () => ({ ...jest.requireActual('expo-router'), useLocalSearchParams: () => mockParams.current, useFocusEffect: () => undefined, // B-21: the push animation ends 300 ms after mount (native stack `transitionEnd`).
+  useNavigation: () => ({ addListener: (_e: string, cb: () => void) => { const id = setTimeout(cb, 300); return () => clearTimeout(id); } }) }));
 jest.mock('@/ui/Overlays', () => ({ ...jest.requireActual('@/ui/Overlays'), useSnackbarOffset: () => undefined, useDiscardGuard: () => null }));
 
 /* eslint-disable import/first */
@@ -100,6 +102,14 @@ const METRICS = { frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top:
 
 beforeAll(() => seedBigData(db, { orders: 5000 }));
 
+/** Host (native) nodes of a rendered tree: what the A13's UI thread has to create and lay out. */
+function hostNodes(node: unknown): number {
+  if (!node || typeof node !== 'object') return 0;
+  if (Array.isArray(node)) return node.reduce((a: number, n) => a + hostNodes(n), 0);
+  const n = node as { type?: string; children?: unknown[] };
+  return (typeof n.type === 'string' && n.type !== '' ? 1 : 0) + (n.children ?? []).reduce((a: number, c) => a + hostNodes(c), 0);
+}
+
 type Step = { name: string; Screen: ComponentType; params?: Record<string, string> };
 const PATH: Step[] = [
   { name: 'overview', Screen: OverviewScreen },
@@ -111,6 +121,47 @@ const PATH: Step[] = [
   { name: 's07 other', Screen: ListingDetailScreen, params: { id: '2' } },
 ];
 
+it('B-35 cold start: until the numbers are on screen, one model and no work done ahead', async () => {
+  jest.useFakeTimers({ doNotFake: ['performance'] });
+  jest.setSystemTime(new Date(2026, 11, 2, 10, 0));
+  await act(async () => {
+    saveShopSelection(db, 1);
+    savePeriodChoice(db, { kind: 'preset', preset: 'thisMonth' });
+    markTablesChanged(['settings']);
+    jest.advanceTimersByTime(20);
+  });
+  const c0 = { ...mockCounts };
+  let atNumbers: typeof mockCounts | null = null;
+  setStartupSink((line) => {
+    if (line.includes('startup numbers')) atNumbers = { ...mockCounts };
+  });
+  const root = createRoot();
+  await act(async () => {
+    root.render(
+      <SafeAreaProvider initialMetrics={METRICS}>
+        <ThemeProvider preference="light">
+          <OverviewScreen />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+  });
+  for (let k = 0; k < 6; k++) {
+    await act(async () => {
+      jest.advanceTimersByTime(50);
+    });
+  }
+  setStartupSink(null);
+  expect(atNumbers).not.toBeNull();
+  const n = atNumbers as unknown as typeof mockCounts;
+  // One model; the period view of the period on screen (+ the previous one for "vs"), one Overview, no Listings table.
+  expect(n.load - c0.load).toBeLessThanOrEqual(1);
+  expect(n.tables - c0.tables).toBe(0);
+  expect(n.overviews - c0.overviews).toBe(1);
+  console.log(`[perf cold start] at 'numbers': builds ${n.load - c0.load} · period views ${n.views - c0.views} · Overviews ${n.overviews - c0.overviews} · listing tables ${n.tables - c0.tables}`);
+  await act(async () => root.unmount());
+  jest.useRealTimers();
+}, 180000);
+
 it('tab first open on 5,000 orders: first frame light, model built once, Orders view once per model', async () => {
   jest.useFakeTimers({ doNotFake: ['performance'] });
   jest.setSystemTime(new Date(2026, 11, 2, 10, 0));
@@ -121,7 +172,7 @@ it('tab first open on 5,000 orders: first frame light, model built once, Orders 
     jest.advanceTimersByTime(20);
   });
   const lines: string[] = [];
-  const result: Record<string, { first: number; commits: number[]; orders: number; tables: number; tablesIdle: number }> = {};
+  const result: Record<string, { first: number; nodesFirst: number; nodes: number; commits: number[]; orders: number; tables: number; tablesIdle: number }> = {};
   for (const { name, Screen, params } of PATH) {
     mockParams.current = params ?? {};
     const c0 = { ...mockCounts };
@@ -140,20 +191,22 @@ it('tab first open on 5,000 orders: first frame light, model built once, Orders 
       );
     });
     const first = performance.now() - t0;
-    for (let k = 0; k < 3; k++) {
+    const nodesFirst = hostNodes(root.container.toJSON());
+    for (let k = 0; k < 7; k++) {
       await act(async () => {
         jest.advanceTimersByTime(50);
       });
     }
     const total = performance.now() - t0;
+    const nodes = hostNodes(root.container.toJSON());
     const tables = mockCounts.tables - c0.tables;
     // The user looks at the screen a moment (Overview computes the Listings table ahead in that time, B-12).
     await act(async () => {
       jest.advanceTimersByTime(500);
     });
-    result[name] = { first, commits, orders: mockCounts.orders - c0.orders, tables, tablesIdle: mockCounts.tables - c0.tables - tables };
+    result[name] = { first, nodesFirst, nodes, commits, orders: mockCounts.orders - c0.orders, tables, tablesIdle: mockCounts.tables - c0.tables - tables };
     lines.push(
-      `${name}: first ${first.toFixed(0)} · total ${total.toFixed(0)} ms · commits [${commits.join(', ')}] · builds ${mockCounts.load - c0.load} · listing tables ${result[name].tables}+${result[name].tablesIdle} idle` +
+      `${name}: first ${first.toFixed(0)} (${nodesFirst} views) · ${nodes} views settled · total ${total.toFixed(0)} ms · commits [${commits.join(', ')}] · builds ${mockCounts.load - c0.load} · listing tables ${result[name].tables}+${result[name].tablesIdle} idle` +
         (mockCounts.orders > c0.orders ? ` · buildOrderRows ×${mockCounts.orders - c0.orders} ${(mockCounts.ordersMs - c0.ordersMs).toFixed(0)} ms` : ''),
     );
     await act(async () => root.unmount());
@@ -168,6 +221,9 @@ it('tab first open on 5,000 orders: first frame light, model built once, Orders 
   expect(result.overview.commits.length).toBeGreaterThanOrEqual(2);
   // B-19: the second Orders visit reuses the memoised list view.
   expect(result['orders again'].orders).toBe(0);
+  // B-21: S-07 on 33 ad entries: the first frame (during the push) and the settled tree stay small (was 62 / 646 views).
+  expect(result.s07.nodesFirst).toBeLessThan(100);
+  expect(result.s07.nodes).toBeLessThan(400);
   // S-07: head + hero first, the lower sections one frame later.
   expect(result.s07.commits.length).toBeGreaterThanOrEqual(2);
 }, 180000);
@@ -278,4 +334,59 @@ it('Listings filter change (All → Losing → All, route param), 5,000 orders T
   await act(async () => root.unmount());
   mockParams.current = {};
   jest.useRealTimers();
+}, 180000);
+
+it('shop switch on Overview (shop 1 → All shops → shop 2), This month, 5,000 orders', async () => {
+  jest.useFakeTimers({ doNotFake: ['performance'] });
+  jest.setSystemTime(new Date(2026, 11, 2, 10, 0));
+  const setShop = async (shop: number | 'all') =>
+    act(async () => {
+      saveShopSelection(db, shop);
+      markTablesChanged(['settings']);
+      jest.advanceTimersByTime(20);
+    });
+  await act(async () => {
+    savePeriodChoice(db, { kind: 'preset', preset: 'thisMonth' });
+  });
+  await setShop(1);
+  const commits: number[] = [];
+  const root = createRoot();
+  await act(async () => {
+    root.render(
+      <SafeAreaProvider initialMetrics={METRICS}>
+        <ThemeProvider preference="light">
+          <React.Profiler id="shop" onRender={(_id, _phase, ms) => commits.push(Math.round(ms))}>
+            <OverviewScreen />
+          </React.Profiler>
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+  });
+  const settle = async (ms: number) => {
+    for (let k = 0; k < Math.ceil(ms / 50); k++) {
+      await act(async () => {
+        jest.advanceTimersByTime(50);
+      });
+    }
+  };
+  await settle(4000);
+  const lines: string[] = [];
+  let computed = 0;
+  for (const shop of ['all', 2] as const) {
+    commits.length = 0;
+    const c0 = { ...mockCounts };
+    const t0 = performance.now();
+    await setShop(shop);
+    await settle(100);
+    const views = mockCounts.views - c0.views;
+    const overviews = mockCounts.overviews - c0.overviews;
+    computed += views + overviews;
+    lines.push(`→ ${shop}: ${(performance.now() - t0).toFixed(0)} ms · commits [${commits.join(', ')}] · period views ${views} · overviews ${overviews}`);
+    await settle(4000);
+  }
+  console.log(['[perf shop switch 5k]', ...lines].join(String.fromCharCode(10)));
+  await act(async () => root.unmount());
+  jest.useRealTimers();
+  // B-21: the switcher's other scopes were worked out while idle → the switch only draws.
+  expect(computed).toBe(0);
 }, 180000);

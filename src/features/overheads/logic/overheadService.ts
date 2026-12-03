@@ -23,8 +23,10 @@ export const OVERHEAD_NAME_MAX = 60;
 
 export interface OverheadMonthItem {
   overhead: Overhead;
-  /** "repeats monthly" shown on the row (also in months after the first). */
+  /** "repeats monthly": a series still running (no end month) — shown on every month of it. */
   repeating: boolean;
+  /** A series switched off: its last month ('YYYY-MM') → "Repeated until Dec 2026" (B-33: not "repeats monthly"). */
+  repeatedUntil: string | null;
   /** This month is a repeat of an earlier start month (edit opens the series). */
   isRepeat: boolean;
 }
@@ -50,7 +52,7 @@ export function overheadMonths(db: AppDb, shopId: number, throughMonth: string):
     const last = lastMonthOf(o, throughMonth);
     for (let m = o.month; m <= last; m = addMonths(m, 1)) {
       const list = byMonth.get(m) ?? [];
-      list.push({ overhead: o, repeating: o.repeats, isRepeat: m !== o.month });
+      list.push({ overhead: o, repeating: o.repeats && o.endMonth === null, repeatedUntil: o.repeats && o.endMonth ? o.endMonth : null, isRepeat: m !== o.month });
       byMonth.set(m, list);
     }
   }

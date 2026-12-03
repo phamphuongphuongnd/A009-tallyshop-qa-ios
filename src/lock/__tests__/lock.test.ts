@@ -241,6 +241,25 @@ describe('lock controller', () => {
     expect(store.get().locked).toBe(false);
   });
 
+  it('B-110: a right PIN runs beforeUnlock first — still locked while it runs; a wrong PIN never runs it; a throw does not keep the lock', async () => {
+    const store = createLockStore({ ...INITIAL_LOCK, locked: true });
+    const s = { appPinHash: await hashPin('1357', SALT, 1000) };
+    const seen: boolean[] = [];
+    const before = jest.fn(async () => void seen.push(store.get().locked));
+    expect(await unlockWithPin('0000', s, 1000, store, before)).toBe('wrong');
+    expect(before).not.toHaveBeenCalled();
+    expect(await unlockWithPin('1357', s, 1000, store, before)).toBe('success');
+    expect(seen).toEqual([true]);
+    expect(store.get().locked).toBe(false);
+    const again = createLockStore({ ...INITIAL_LOCK, locked: true });
+    expect(
+      await unlockWithPin('1357', s, 1000, again, () => {
+        throw new Error('sheet gone');
+      }),
+    ).toBe('success');
+    expect(again.get().locked).toBe(false);
+  });
+
   it('B-07: counts every wrong PIN once — 5 → 30 s, 6 → 60 s; the wait starts when the slow check ends', async () => {
     const store = createLockStore({ ...INITIAL_LOCK, locked: true });
     const s = { appPinHash: await hashPin('1357', SALT, 1000) };

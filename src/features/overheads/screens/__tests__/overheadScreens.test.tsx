@@ -63,6 +63,8 @@ describe.each(['light', 'dark'] as const)('S-19 / S-19a — %s', (scheme) => {
     press(byText(r2, 'Save'));
     flush();
     expect(listOverheads(db, { shopIds: [ww] }).find((o) => o.name === 'Etsy Plus')).toMatchObject({ repeats: true, endMonth: '2026-12' });
+    expect(text(r2)).toContain('Charged by Etsy · Repeated until Dec 2026');
+    expect(text(r2)).not.toContain('repeats monthly');
   });
 
   it('delete + Undo', () => {

@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, KeyboardAvoidingView, ScrollView, StyleSheet, View } from 'react-native';
+import { IS_IOS } from '@/ui/platform';
 
 import { GUIDE } from '@/features/guide/articles';
 import { GuideLink } from '@/features/orders/components/GuideLink';
@@ -71,7 +72,7 @@ function RefundScreenBody() {
         onClose={close}
         onSave={save}
       />
-      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <KeyboardAvoidingView style={styles.root} behavior={IS_IOS ? 'padding' : 'height'}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
           <Content gap={14}>
             <SegmentedControl<RefundMode>

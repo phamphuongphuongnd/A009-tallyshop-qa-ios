@@ -9,7 +9,7 @@ import path from 'path';
 import { dumpAll } from '@/db/repos/data';
 import { listDeposits, listImports } from '@/db/repos/entries';
 import { createListing, getListing, listListings, listVariations } from '@/db/repos/listings';
-import { findOrderByEtsyId, getOrderFull, listOrdersFull } from '@/db/repos/orders';
+import { findOrderByEtsyId, getOrderFull, importOrdersCsv, listOrdersFull } from '@/db/repos/orders';
 import { createShop } from '@/db/repos/shops';
 import { makeTestDb } from '@/db/testing/testDb';
 import type { AppDb } from '@/db/types';
@@ -253,6 +253,30 @@ describe('B-02: the fixture files into the sample shop (coupon 3409) change no Â
       expect([order, numbers(s)]).toEqual([order, before]);
       expect(o3409(s).order.couponCents).toBe(0);
     }
+  });
+});
+
+describe('multi-row INSERT of new CSV orders', () => {
+  it("text with quotes is stored as written; amounts, refund and the log row as before", () => {
+    const { db, shopId, listingIds } = willowWithoutOrders();
+    const listingId = listingIds.get('L2')!;
+    const s = importOrdersCsv(db, {
+      shopId,
+      kind: 'order_items',
+      rows: 2,
+      at: AT,
+      orders: [
+        { etsyOrderId: '9001', orderDate: '2026-11-03', shippingCents: 499, salesTaxCents: 238, items: [{ listingId, qty: 2, unitPriceCents: 3400, itemDiscountCents: 340, etsyTransactionId: "tx'); DROP TABLE orders;--" }] },
+        { etsyOrderId: '9002', orderDate: '2026-11-04', items: [{ listingId, qty: 1, unitPriceCents: 3400 }], refund: { amountCents: 500, refundDate: TODAY } },
+      ],
+    });
+    expect([s.created, s.skipped]).toEqual([2, 0]);
+    const a = getOrderFull(db, findOrderByEtsyId(db, shopId, '9001')!.id)!;
+    expect(a.order).toMatchObject({ shippingCents: 499, salesTaxCents: 238, couponCents: 0, source: 'csv', importedAt: AT, offsite: false, labelOnEtsy: true, editedByUser: false });
+    expect(a.items.map((i) => [i.listingId, i.qty, i.unitPriceCents, i.itemDiscountCents, i.etsyTransactionId])).toEqual([[listingId, 2, 3400, 340, "tx'); DROP TABLE orders;--"]]);
+    const b = getOrderFull(db, findOrderByEtsyId(db, shopId, '9002')!.id)!;
+    expect(b.refund).toMatchObject({ amountCents: 500, refundDate: TODAY, full: false, restockable: false });
+    expect(listImports(db, shopId)[0]).toMatchObject({ created: 2, rows: 2 });
   });
 });
 

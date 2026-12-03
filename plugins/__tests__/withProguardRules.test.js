@@ -4,6 +4,7 @@ const { RULES, applyRules } = require('../withProguardRules');
 describe('withProguardRules', () => {
   it('keeps the RoomDatabase no-arg constructor and the WorkManager reflection targets', () => {
     expect(RULES).toContain('-keep class * extends androidx.room.RoomDatabase { <init>(); }');
+    expect(RULES).toContain('-keep class com.facebook.hermes.instrumentation.** { *; }');
     expect(RULES.join('\n')).toMatch(/ListenableWorker \{ public <init>\(android\.content\.Context, androidx\.work\.WorkerParameters\); \}/);
   });
 

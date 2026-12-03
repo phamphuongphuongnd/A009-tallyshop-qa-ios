@@ -9,6 +9,9 @@ import { Card } from './Card';
 import { IconCheck, IconClose, IconWarning, type IconComponent } from './icons';
 import { Txt } from './Txt';
 
+/** Text scale cap of the compact reminder card (B-109). */
+export const COMPACT_MAX_SCALE = 1.3;
+
 /**
  * EmptyState.md: 132 `primary-soft` disc with a line icon, headline, one sentence, primary action (+ optional
  * secondary button / link). Never a dead end.
@@ -59,14 +62,35 @@ export function ReminderCard({
   action,
   onAction,
   onDismiss,
+  compact,
 }: {
   icon?: IconComponent;
   text: string;
   action?: string;
   onAction?: () => void;
   onDismiss?: () => void;
+  /**
+   * Large-text layout (B-109, iOS AX3: the card filled the screen): the text stops growing at ×1.3 and stays on one
+   * line ("…" when long — the full text is the card's accessibilityLabel), the action sits beside it as a text link
+   * instead of a button under it. Overview passes `compact` from 130 % text.
+   */
+  compact?: boolean;
 }) {
   const { colors } = useTheme();
+  if (compact) {
+    return (
+      <Card variant="warn" style={styles.compact}>
+        <View style={styles.remindCompact} accessible={!action} accessibilityLabel={action ? undefined : text}>
+          <Icon color={colors.warnInk} size={18} strokeWidth={2} />
+          <Txt variant="label" numberOfLines={1} maxFontSizeMultiplier={COMPACT_MAX_SCALE} accessibilityLabel={text} style={styles.flex1}>
+            {text}
+          </Txt>
+          {action ? <TextButton label={action} size="sm" maxFontSizeMultiplier={COMPACT_MAX_SCALE} onPress={onAction} /> : null}
+          {onDismiss ? <IconButton icon={IconClose} color={colors.inkMuted} accessibilityLabel={t('ui:feedback.dismiss')} onPress={onDismiss} /> : null}
+        </View>
+      </Card>
+    );
+  }
   return (
     <Card variant="warn">
       <View style={styles.remind}>
@@ -159,6 +183,8 @@ const styles = StyleSheet.create({
   emptyBtn: { alignSelf: 'stretch', maxWidth: 280, width: '100%', marginHorizontal: 'auto' },
   remind: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   remindIc: { paddingTop: 1 },
+  compact: { paddingVertical: 4 },
+  remindCompact: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   remindX: { marginTop: -12, marginRight: -12 },
   remindBtn: { marginTop: 8 },
   grow: { flex: 1, minWidth: 0 },

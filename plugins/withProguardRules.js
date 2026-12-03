@@ -32,6 +32,8 @@ const RULES = [
   '-keep class * extends androidx.work.InputMerger { public <init>(); }',
   '# expo-sqlite: Kotlin classes reached from native code.',
   '-keep class expo.modules.sqlite.** { *; }',
+  '# Hermes sampling profiler (TEMPORARY B-20, modules/tallyshop-profiler): JNI natives are registered by class name.',
+  '-keep class com.facebook.hermes.instrumentation.** { *; }',
 ];
 
 const block = () => [BEGIN, ...RULES, END].join('\n');

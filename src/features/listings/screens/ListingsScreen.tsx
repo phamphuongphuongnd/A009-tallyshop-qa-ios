@@ -160,6 +160,8 @@ function ListingsBody() {
         <FlashList
           data={allRows ? table.rows : table.rows.slice(0, 6)}
           keyExtractor={(r) => r.key}
+          // B-21: lay out less off screen on the first open (default 250 dp); rows are short.
+          drawDistance={120}
           // Rows with and without a photo recycle separately (the thumbnail swaps Image ↔ initial).
           getItemType={(r) => (meta.get(Number(r.listingId))?.photoPath ? 'photo' : 'initial')}
           contentContainerStyle={{ paddingBottom: FAB_SPACE }}

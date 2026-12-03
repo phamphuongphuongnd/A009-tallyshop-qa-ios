@@ -4,7 +4,7 @@
  * another?" — Save then reads "Add another"), Save, Delete (editing only). At All shops "Which shop?" comes first.
  * Saving goes through `onSave` (the screen calls `saveDeposit`) so this renders in Jest without a database.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { Id, IsoDate } from '@/engine';
@@ -31,27 +31,58 @@ export interface DepositFormProps {
   onDelete?: () => void;
   /** Values differ from `initial` (the screen's discard guard). */
   onDirtyChange?: (dirty: boolean) => void;
+  /**
+   * B-107: the sheet header carries Save (reachable above a keyboard at any text size). With `submitRef` the form puts
+   * its submit function there and hides its own Save button; `onDuplicateChange` tells the header to read "Add another".
+   */
+  submitRef?: { current: (() => void) | null };
+  onDuplicateChange?: (duplicate: boolean) => void;
 }
 
 const same = (a: DepositFormValues, b: DepositFormValues) =>
   a.shopId === b.shopId && a.depositDate === b.depositDate && a.amountCents === b.amountCents && a.note.trim() === b.note.trim();
 
-export function DepositForm({ initial, editing, shops, onSave, onDelete, onDirtyChange }: DepositFormProps) {
+export function DepositForm({ initial, editing, shops, onSave, onDelete, onDirtyChange, submitRef, onDuplicateChange }: DepositFormProps) {
   const { colors } = useTheme();
   const { stacked } = useLayoutInfo();
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<DepositErrors>({});
   const [duplicate, setDuplicate] = useState<string | null>(null);
+  // The header's Save calls the latest `save` (fresh values); an effect, not a render-time write.
+  const saveRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    if (!submitRef) return;
+    submitRef.current = () => saveRef.current();
+    return () => {
+      submitRef.current = null;
+    };
+  }, [submitRef]);
 
   const update = (patch: Partial<DepositFormValues>) => {
     const next = { ...values, ...patch };
     setValues(next);
     // A new date or amount is a new question.
-    if ('depositDate' in patch || 'amountCents' in patch || 'shopId' in patch) setDuplicate(null);
+    if ('depositDate' in patch || 'amountCents' in patch || 'shopId' in patch) {
+      setDuplicate(null);
+      onDuplicateChange?.(false);
+    }
     if ('amountCents' in patch) setErrors((e) => ({ ...e, amount: undefined }));
     if ('depositDate' in patch) setErrors((e) => ({ ...e, date: undefined }));
     onDirtyChange?.(!same(next, initial));
   };
+
+  const save = () => {
+    if (values.shopId === null) return; // "Which shop?" comes first
+    const r = onSave({ ...values, shopId: values.shopId }, duplicate !== null);
+    if (r.kind === 'invalid') setErrors(r.errors);
+    else if (r.kind === 'duplicate') {
+      setDuplicate(r.message);
+      onDuplicateChange?.(true);
+    }
+  };
+  useEffect(() => {
+    saveRef.current = save;
+  });
 
   if (values.shopId === null) {
     return (
@@ -73,14 +104,6 @@ export function DepositForm({ initial, editing, shops, onSave, onDelete, onDirty
       </View>
     );
   }
-  const shopId: number = values.shopId;
-
-  const save = () => {
-    const r = onSave({ ...values, shopId }, duplicate !== null);
-    if (r.kind === 'invalid') setErrors(r.errors);
-    else if (r.kind === 'duplicate') setDuplicate(r.message);
-  };
-
   return (
     <View style={styles.col}>
       <View style={stacked ? styles.col : styles.two}>
@@ -107,7 +130,7 @@ export function DepositForm({ initial, editing, shops, onSave, onDelete, onDirty
           </Txt>
         </Card>
       ) : null}
-      <Button label={duplicate ? t('payouts:s18.addAnother') : t('payouts:s18.save')} onPress={save} />
+      {submitRef ? null : <Button label={duplicate ? t('payouts:s18.addAnother') : t('payouts:s18.save')} onPress={save} />}
       {editing && onDelete ? <Button label={t('payouts:s18.delete')} variant="destructiveText" onPress={onDelete} /> : null}
     </View>
   );

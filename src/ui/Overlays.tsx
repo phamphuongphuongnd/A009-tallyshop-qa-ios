@@ -5,7 +5,6 @@ import {
   Animated,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,8 +22,10 @@ import { FIXED, font, useTheme } from '@/theme';
 import { Button, TextButton } from './Button';
 import { DIALOG_BUTTON_MAX_SCALE, DIALOG_MARGIN, DIALOG_TITLE_MAX_SCALE, dialogButtonsStacked, dialogMaxHeight } from './dialogLayout';
 import { sheetRoom, useKeyboardOverlap } from './keyboard';
-import { TOUCH_MIN } from './layout';
+import { KeyboardDoneBar, useKeyboardShown } from './keyboardBar';
+import { TOUCH_MIN, useLayoutInfo } from './layout';
 import { Txt } from './Txt';
+import { IS_ANDROID, IS_IOS } from './platform';
 
 // ---------------------------------------------------------------- Dialog
 
@@ -106,7 +107,7 @@ function DialogLayer({ onCancel, children, scrim = true }: { onCancel?: () => vo
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={IS_IOS ? 'padding' : 'height'}
       style={[styles.center, { paddingTop: insets.top + DIALOG_MARGIN, paddingBottom: insets.bottom + DIALOG_MARGIN }]}
     >
       <Pressable
@@ -184,28 +185,51 @@ export function useDiscardGuard(dirty: boolean, body?: string): ReactNode {
 // ---------------------------------------------------------------- Bottom sheet
 
 /**
- * Sheet surface (`.sheet`): `radius-sheet` top corners, grab handle, title 20/600 + Cancel (muted) or an action on the
- * right, content. Drawn statically in the gallery too.
+ * Sheet surface (`.sheet`): `radius-sheet` top corners, grab handle, header, content. Drawn statically in the gallery.
+ * Header: title + muted Cancel, or title + an `action` ("Done"), or Cancel + title + `primary` ("Save") when both are
+ * given (B-107: the main action stays in the header, visible above a keyboard). From 130 % text the buttons get their
+ * own row above the title. On iOS a "Done" bar for the number keypad is added while the keyboard is up (`keyboardDone`).
  */
 export function SheetSurface({
   title,
   onCancel,
   action,
+  primary,
   children,
   footer,
   grab,
+  keyboardDone = true,
   style,
 }: {
   title?: string;
   onCancel?: () => void;
   /** Right text action instead of Cancel ("Done"). */
   action?: { label: string; onPress: () => void };
+  /** Main action next to Cancel ("Save"); `disabled` greys it. */
+  primary?: { label: string; onPress: () => void; disabled?: boolean };
   children: ReactNode;
   footer?: ReactNode;
   grab?: ReactNode;
+  keyboardDone?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors, radius, shadows } = useTheme();
+  const { stacked } = useLayoutInfo();
+  const keyboardUp = useKeyboardShown();
+  const cap = DIALOG_BUTTON_MAX_SCALE;
+  const right = primary ? (
+    <TextButton label={primary.label} onPress={primary.onPress} disabled={primary.disabled} maxFontSizeMultiplier={cap} />
+  ) : action ? (
+    <TextButton label={action.label} onPress={action.onPress} maxFontSizeMultiplier={cap} />
+  ) : null;
+  const cancel = onCancel ? <TextButton label={t('common:actions.cancel')} tone="muted" onPress={onCancel} maxFontSizeMultiplier={cap} /> : null;
+  const titleNode = title ? (
+    <Txt accessibilityRole="header" variant="title" maxFontSizeMultiplier={DIALOG_TITLE_MAX_SCALE} style={styles.flex1}>
+      {title}
+    </Txt>
+  ) : null;
+  // Cancel + primary: Cancel on the left. Otherwise the mockup's title + one action on the right.
+  const both = !!primary && !!cancel;
   return (
     <View
       style={[
@@ -215,20 +239,26 @@ export function SheetSurface({
       ]}
     >
       {grab ?? <View style={[styles.grab, { backgroundColor: colors.borderStrong }]} />}
-      {title || onCancel || action ? (
-        <View style={styles.sh}>
-          <Txt accessibilityRole="header" variant="title" maxFontSizeMultiplier={DIALOG_TITLE_MAX_SCALE} style={styles.flex1}>
-            {title}
-          </Txt>
-          {action ? (
-            <TextButton label={action.label} onPress={action.onPress} maxFontSizeMultiplier={DIALOG_BUTTON_MAX_SCALE} />
-          ) : onCancel ? (
-            <TextButton label={t('common:actions.cancel')} tone="muted" onPress={onCancel} maxFontSizeMultiplier={DIALOG_BUTTON_MAX_SCALE} />
-          ) : null}
-        </View>
+      {title || cancel || right ? (
+        stacked && (both || (right ?? cancel)) ? (
+          <View testID="sheet-header" style={styles.shStacked}>
+            <View style={styles.shButtons}>
+              {both ? cancel : <View />}
+              {both ? right : (right ?? cancel)}
+            </View>
+            {titleNode}
+          </View>
+        ) : (
+          <View testID="sheet-header" style={[styles.sh, both && styles.shBoth]}>
+            {both ? cancel : null}
+            {titleNode ?? <View style={styles.flex1} />}
+            {both ? right : (right ?? cancel)}
+          </View>
+        )
       ) : null}
       {children}
       {footer}
+      {keyboardDone && keyboardUp ? <KeyboardDoneBar /> : null}
     </View>
   );
 }
@@ -436,7 +466,7 @@ export function SnackbarHost() {
       let ms = base;
       try {
         if (await AccessibilityInfo.isScreenReaderEnabled()) ms = Math.max(base * 2, 10000);
-        if (Platform.OS === 'android') ms = Math.max(ms, await AccessibilityInfo.getRecommendedTimeoutMillis(base));
+        if (IS_ANDROID) ms = Math.max(ms, await AccessibilityInfo.getRecommendedTimeoutMillis(base));
       } catch {
         // keep base
       }
@@ -483,6 +513,9 @@ const styles = StyleSheet.create({
   grabArea: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: 6, marginTop: -8, marginBottom: -4 },
   grab: { width: 40, height: 5, borderRadius: 3, opacity: 0.6, alignSelf: 'center' },
   sh: { flexDirection: 'row', alignItems: 'center', gap: 8, marginRight: -8 },
+  shBoth: { marginLeft: -8 },
+  shStacked: { gap: 4 },
+  shButtons: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginHorizontal: -8 },
   snackHost: { justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: 12 },
   snack: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4, paddingLeft: 16, paddingRight: 4, minHeight: 52 },
   snackAct: { minHeight: TOUCH_MIN, minWidth: TOUCH_MIN, paddingHorizontal: 12, justifyContent: 'center', alignItems: 'center' },

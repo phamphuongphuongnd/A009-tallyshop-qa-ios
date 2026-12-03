@@ -4,14 +4,16 @@
  */
 import { useEffect } from 'react';
 
+import { sql } from 'drizzle-orm';
+
 import { db } from '@/db/client';
-import { getListing, listListings } from '@/db/repos/listings';
-import { listShops } from '@/db/repos/shops';
+import { getListing } from '@/db/repos/listings';
 import type { AppDb } from '@/db/types';
 import { files } from '@/files';
 import type { ShopColor } from '@/theme';
 import { useLive } from '@/db/useLive';
 import { cachedListingInPeriod, memoForModel } from '@/state/engineCache';
+import { cancelIdleTasks, replaceIdleTasks } from '@/state/idleQueue';
 import { useEngineModelFor, usePeriodView, type ShopAndPeriod } from '@/state/useShopAndPeriod';
 import type { AllShopsPeriodResult, EngineModel } from '@/engine';
 
@@ -50,10 +52,14 @@ export function useListingTable(opts: TableOpts = {}) {
  */
 export function useWarmListingTable(model: EngineModel, view: AllShopsPeriodResult, sp: ShopAndPeriod): void {
   'use no memo';
+  const key = [sp.shopIds.join(','), sp.period.from, sp.period.to, sp.isAll].join('|');
   useEffect(() => {
-    const id = setTimeout(() => listingTableFor(model, view, sp, DEFAULT_TABLE_OPTS), 400);
-    return () => clearTimeout(id);
-  }, [model, view, sp]);
+    // Idle queue (B-35): first in line, after the cold start, paused while the user touches the screen.
+    replaceIdleTasks('listingTable', [{ priority: 0, run: () => void listingTableFor(model, view, sp, DEFAULT_TABLE_OPTS) }], 400);
+    return () => cancelIdleTasks('listingTable');
+    // `key` covers the shops / period / scope read by the task; `sp` is a new object each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, view, key]);
 }
 
 /** S-07 for any listing (its own shop's model; the same cached model when that shop is on screen). */
@@ -83,22 +89,30 @@ export interface ListingMeta {
   shopColor: ShopColor;
 }
 
-/** Photo + shop colour of every listing (archived included), by id — the engine rows don't carry them. */
-export function listingMeta(database: AppDb): Map<number, ListingMeta> {
-  const colors = new Map(listShops(database, { includeArchived: true }).map((s) => [s.id, s.color] as const));
-  const out = new Map<number, ListingMeta>();
-  for (const l of listListings(database, { includeArchived: true })) {
+/** Meta of one listing from its own row + its shop's colour (S-07 has both; no need to read every listing). */
+export function listingMetaOf(photoPath: string | null, shopColor: string | null | undefined): ListingMeta {
+  let uri: string | null | undefined;
+  return {
     // TODO(merge 2C): a replaced photo keeps its path; pass a version once listings store one (image cache).
-    const photoPath = l.photoPath;
-    let uri: string | null | undefined;
-    out.set(l.id, {
-      photoPath,
-      get photoUri() {
-        if (uri === undefined) uri = photoPath ? files.uri(photoPath) : null;
-        return uri;
-      },
-      shopColor: themeShopColor(colors.get(l.shopId)),
-    });
+    photoPath,
+    get photoUri() {
+      if (uri === undefined) uri = photoPath ? files.uri(photoPath) : null;
+      return uri;
+    },
+    shopColor: themeShopColor(shopColor),
+  };
+}
+
+/**
+ * Photo + shop colour of every listing (archived included), by id — the engine rows don't carry them. Raw SQL of the
+ * three columns (A13: the drizzle select of all columns + row mapping of 300 listings was ~100 ms of JS per tab open).
+ */
+export function listingMeta(database: AppDb): Map<number, ListingMeta> {
+  const colors = new Map<number, string>();
+  for (const [id, color] of database.values<[number, string]>(sql`SELECT id, color FROM shops`)) colors.set(id, color);
+  const out = new Map<number, ListingMeta>();
+  for (const [id, shopId, photoPath] of database.values<[number, number, string | null]>(sql`SELECT id, shop_id, photo_path FROM listings`)) {
+    out.set(id, listingMetaOf(photoPath, colors.get(shopId)));
   }
   return out;
 }

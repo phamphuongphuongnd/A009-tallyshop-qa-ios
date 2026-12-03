@@ -2,6 +2,7 @@
 import { adsInPeriod, type AdTotals } from './ads';
 import { daysInclusive, monthPeriod, overlapDays } from './dates';
 import { listingsInPeriod, ordersInPeriod, type ListingPeriodResult } from './listing';
+import { boundedMemo } from './lru';
 import { metrics, type Metrics } from './metrics';
 import { mulDivRound, sum } from './money';
 import type { EngineModel } from './model';
@@ -88,7 +89,25 @@ function withMetrics<T extends ShopTotals>(t: T): T & Metrics {
   };
 }
 
+/** 3 shops × the 6 presets and the periods before them, plus a few custom ranges. */
+const SHOP_PERIODS_KEPT = 40;
+
+/**
+ * One shop over a period, computed once per model (model never changes after buildModel): All shops reuses what a
+ * single-shop view computed and the other way round, so a scope switch does not walk the orders and ads again.
+ * Callers only read the result.
+ */
 export function shopInPeriod(model: EngineModel, shopId: Id, period: Period): ShopPeriodResult {
+  const memo = boundedMemo<ShopPeriodResult>(model, 'shopInPeriod', SHOP_PERIODS_KEPT);
+  const key = `${typeof shopId}:${String(shopId)}|${period.from}|${period.to}`;
+  const hit = memo.get(key);
+  if (hit) return hit;
+  const res = computeShopInPeriod(model, shopId, period);
+  memo.set(key, res);
+  return res;
+}
+
+function computeShopInPeriod(model: EngineModel, shopId: Id, period: Period): ShopPeriodResult {
   const shop = model.shopById.get(shopId);
   const ads = adsInPeriod(model, shopId, period);
   const orders = ordersInPeriod(model, shopId, period);

@@ -27,12 +27,12 @@ const CEDAR = { revenue: 23460, fees: 3612, labels: 5180, costs: 8050, ads: 1163
 export default function OnboardingScreen() {
   const flow = useOnboardingFlow();
   const { colors } = useTheme();
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const pager = useRef<ComponentRef<typeof ScrollView>>(null);
   const pageWidth = Math.min(width, 640);
   /** Room between the Skip row and the dots: each page scrolls inside it (B-100 / B-104 — it used to grow past it). */
   const [pageHeight, setPageHeight] = useState(0);
-  const layout = onboardingLayout(fontScale, pageHeight);
+  const layout = onboardingLayout(fontScale, pageHeight, { width, height });
 
   useEffect(() => {
     pager.current?.scrollTo({ x: flow.page * pageWidth, animated: true });
@@ -45,7 +45,15 @@ export default function OnboardingScreen() {
   return (
     <SafeAreaView id="S-01" style={[styles.root, { backgroundColor: colors.bg }]}>
       <View style={[styles.top, { width: pageWidth }]}>
-        {flow.last ? <View style={styles.skipSpace} /> : <TextButton label={t('system:s01.skip')} tone="muted" onPress={() => flow.dispatch({ type: 'skip' })} />}
+        {/* On page 3 Skip is only hidden, not removed: its row keeps its height (at large text it is taller than 48). */}
+        <View
+          style={flow.last ? styles.hidden : undefined}
+          pointerEvents={flow.last ? 'none' : 'auto'}
+          accessibilityElementsHidden={flow.last}
+          importantForAccessibility={flow.last ? 'no-hide-descendants' : 'auto'}
+        >
+          <TextButton label={t('system:s01.skip')} tone="muted" onPress={() => flow.dispatch({ type: 'skip' })} />
+        </View>
       </View>
       <ScrollView
         ref={pager}
@@ -89,7 +97,15 @@ export default function OnboardingScreen() {
       <View style={[styles.bottom, { width: pageWidth }]}>
         <Dots page={flow.page} />
         {flow.last ? (
-          layout.actionsInScroll ? null : <LastPageActions flow={flow} />
+          layout.actionsInScroll ? (
+            // Same height as on pages 1–2 (where "Next" is): the pages' room never changes when the page changes, so the
+            // height measured for them can't be stale (B-36: last lines of page 3 under the dots).
+            <View style={styles.nextSpace} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Button block label={t('system:s01.next')} onPress={() => undefined} />
+            </View>
+          ) : (
+            <LastPageActions flow={flow} />
+          )
         ) : (
           <Button block label={t('system:s01.next')} onPress={() => flow.dispatch({ type: 'next' })} />
         )}
@@ -217,13 +233,14 @@ function Badge({ icon: Icon, text }: { icon: typeof IconLock; text: string }) {
 const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center' },
   top: { alignItems: 'flex-end', paddingHorizontal: 12, minHeight: 48 },
-  skipSpace: { height: 48 },
+  hidden: { opacity: 0 },
   // Pages must not draw over the Skip row or the dots.
   pager: { flex: 1, overflow: 'hidden' },
   page: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 16, gap: 12 },
   stage: { borderRadius: 24, padding: 20, marginBottom: 20, minHeight: 240, justifyContent: 'center' },
   stageCompact: { padding: 14, marginBottom: 4, minHeight: 0 },
-  actionsInScroll: { gap: 10, marginTop: 12 },
+  actionsInScroll: { gap: 10, marginTop: 12, paddingBottom: 16 },
+  nextSpace: { opacity: 0 },
   bottom: { paddingHorizontal: 24, paddingBottom: 16, gap: 10 },
   dots: { flexDirection: 'row', gap: 6, marginBottom: 6, minHeight: 12, alignItems: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4 },

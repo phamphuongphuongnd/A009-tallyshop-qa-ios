@@ -1,6 +1,6 @@
 import { AppState } from 'react-native';
 
-import { GAP_MS, QUIET_MS, cancelIdleTasks, idleQueueState, notifyInteraction, replaceIdleTasks, resetIdleQueue } from '../idleQueue';
+import { GAP_MS, HOLD_FALLBACK_MS, QUIET_MS, cancelIdleTasks, releaseIdleQueue, idleQueueState, notifyInteraction, replaceIdleTasks, resetIdleQueue } from '../idleQueue';
 
 // The module subscribes to AppState once at import; grab its listener to simulate background / foreground.
 const appStateListener = (AppState.addEventListener as jest.Mock).mock.calls.find((c) => c[0] === 'change')?.[1] as (s: string) => void;
@@ -64,6 +64,30 @@ describe('idle queue (perf round 3b)', () => {
     jest.advanceTimersByTime(QUIET_MS - 1);
     expect(ran).toEqual([]);
     jest.advanceTimersByTime(1);
+    expect(ran).toEqual([1]);
+  });
+});
+
+describe('B-35: held until the first numbers are on screen', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('nothing runs before releaseIdleQueue(); then the queue runs as usual', () => {
+    resetIdleQueue({ held: true });
+    const ran: number[] = [];
+    replaceIdleTasks('a', [{ priority: 1, run: () => ran.push(1) }], 0);
+    jest.advanceTimersByTime(HOLD_FALLBACK_MS - 1);
+    expect(ran).toEqual([]);
+    releaseIdleQueue();
+    jest.advanceTimersByTime(GAP_MS);
+    expect(ran).toEqual([1]);
+  });
+
+  it('starts anyway HOLD_FALLBACK_MS after the first task (an app start on another screen)', () => {
+    resetIdleQueue({ held: true });
+    const ran: number[] = [];
+    replaceIdleTasks('a', [{ priority: 1, run: () => ran.push(1) }], 0);
+    jest.advanceTimersByTime(HOLD_FALLBACK_MS + GAP_MS);
     expect(ran).toEqual([1]);
   });
 });

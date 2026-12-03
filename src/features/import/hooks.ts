@@ -14,6 +14,7 @@ import { useLive } from '@/db/useLive';
 import { nowLocalIso, todayIso } from '@/features/orders/format';
 
 import { chooseCsvFile, nextFrame, type CsvFileSource } from './csvFiles';
+import { importTrace, lastWrite, nowMs, traced } from './perfTrace';
 import { expoCsvFiles } from './expoCsvFiles';
 import { importFlowReducer, initialImportFlow, nextAfterPreview, type ImportFlowAction, type ImportFlowState } from './importFlow';
 import { buildImportPreview, type MatchChoice } from './importPreview';
@@ -69,7 +70,7 @@ export const importActions = {
         return 'error';
       }
       await nextFrame(); // parse and preview in separate frames: the spinner keeps turning
-      dispatch({ type: 'previewReady', preview: buildImportPreview(database, { shopId, fileName: r.fileName, read: r.read }) });
+      dispatch({ type: 'previewReady', preview: traced('preview', () => buildImportPreview(database, { shopId, fileName: r.fileName, read: r.read })) });
       return 'preview';
     } catch (e) {
       console.error('CSV preview failed', e);
@@ -86,13 +87,23 @@ export const importActions = {
     working = true;
     dispatch({ type: 'busy' });
     // The write holds the JS thread (one transaction): let the button draw its spinner first.
+    const w0 = nowMs();
     await nextFrame();
+    importTrace('wait', { ms: nowMs() - w0 });
     if (!state.preview) {
       working = false;
       return false;
     }
     try {
-      dispatch({ type: 'done', result: runImport(database, state.preview, { choices: state.choices, at: nowLocalIso(), today: todayIso() }) });
+      const preview = state.preview;
+      lastWrite.startedAt = nowMs();
+      const result = traced('write', () => runImport(database, preview, { choices: state.choices, at: nowLocalIso(), today: todayIso() }), (x) => ({
+        created: x.created,
+        updated: x.updated,
+        skipped: x.skipped,
+      }));
+      lastWrite.endedAt = nowMs();
+      dispatch({ type: 'done', result });
       return true;
     } catch (e) {
       console.error('CSV import failed', e);

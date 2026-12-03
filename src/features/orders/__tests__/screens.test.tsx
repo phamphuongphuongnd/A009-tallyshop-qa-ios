@@ -99,6 +99,19 @@ describe('S-10 Orders', () => {
     );
   });
 
+  it('B-109: at large text (AX3, 320 dp) the order number is never cut — own line, amounts below', async () => {
+    const RN = jest.requireActual('react-native') as typeof import('react-native');
+    const dims = jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 320, height: 568, fontScale: 2.35, scale: 2 });
+    try {
+      const r = await render(<OrdersScreen />);
+      const title = r.container.queryAll((i) => i.type === 'Text' && i.props.children === '#3416')[0];
+      expect(title).toBeDefined();
+      expect(title.props.numberOfLines).toBeUndefined();
+    } finally {
+      dims.mockRestore();
+    }
+  });
+
   it('filter chip "Offsite Ads" and search', async () => {
     const r = await render(<OrdersScreen />);
     await press(r, 'Offsite Ads');
@@ -270,11 +283,14 @@ describe('S-11 Order editor', () => {
   it('B-102: keyboard up → summary + Save scroll with the form, "Done" bar hides the keyboard (iOS)', async () => {
     const r = await render(<OrderEditorScreen />);
     expect(labels(r)).not.toContain('Done');
+    expect(labels(r)).not.toContain('Save');
     await act(async () => {
       DeviceEventEmitter.emit('keyboardWillShow', { endCoordinates: { screenX: 0, screenY: 400, width: 375, height: 260 } });
     });
     expect(labels(r)).toContain('Done');
     expect(screenText(r)).toContain('Save order');
+    // B-107: "Save" in the header while the keyboard is up.
+    expect(labels(r)).toContain('Save');
     const dismiss = jest.spyOn(Keyboard, 'dismiss');
     await press(r, 'Done');
     expect(dismiss).toHaveBeenCalled();
@@ -282,6 +298,7 @@ describe('S-11 Order editor', () => {
       DeviceEventEmitter.emit('keyboardWillHide', { endCoordinates: { screenX: 0, screenY: 667, width: 375, height: 0 } });
     });
     expect(labels(r)).not.toContain('Done');
+    expect(labels(r)).not.toContain('Save');
     dismiss.mockRestore();
   });
 

@@ -3,10 +3,10 @@
  * negatives. Same look as `TextField`.
  */
 import { useState } from 'react';
-import { Platform } from 'react-native';
 
 import { t } from '@/i18n';
 import { TextField, cleanDecimalTyping, editHundredths, formatMoneyField, parseMoney, type TextFieldProps } from '@/ui';
+import { IS_IOS } from '@/ui/platform';
 
 /**
  * Money that may be negative ("−" typed first). Same rules as `MoneyField` otherwise: saved while
@@ -25,7 +25,7 @@ export function SignedMoneyField({
     <TextField
       {...rest}
       prefix="$"
-      keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'}
+      keyboardType={IS_IOS ? 'numbers-and-punctuation' : 'default'}
       inputMode="decimal"
       value={editing ?? display}
       error={rest.error ?? bad}

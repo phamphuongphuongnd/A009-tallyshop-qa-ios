@@ -1,0 +1,25 @@
+appId: com.mandaglobalvn.tallyshop
+---
+# Largest-text lane: the header and cards fill the screen, the middle of the screen is a fixed area where
+# scrollUntilVisible's swipe does nothing (run 7). Swipe inside the list strip instead. env: T = text regex, DIR = down|up.
+- repeat:
+    while:
+      notVisible: ${T}
+    times: 25
+    commands:
+      - runFlow:
+          when:
+            true: ${DIR == 'down'}
+          commands:
+            - swipe:
+                start: 50%, 86%
+                end: 50%, 42%
+                duration: 500
+      - runFlow:
+          when:
+            true: ${DIR == 'up'}
+          commands:
+            - swipe:
+                start: 50%, 42%
+                end: 50%, 86%
+                duration: 500

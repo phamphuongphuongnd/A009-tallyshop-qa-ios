@@ -178,6 +178,8 @@
     "offsite": "Offsite",
     "refunded": "Refunded",
     "seeAllCount": "See all {{count}}",
+    "adsShowAll": "Show all {{count}} ad entries",
+    "adsShowLess": "Show fewer",
     "notFound": "This listing doesn't exist anymore.",
     "adLineTitle": "{{range}} · {{spend}} spent",
     "adLineSub_one": "{{revenue}} ad revenue · {{count}} order",

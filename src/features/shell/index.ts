@@ -15,4 +15,5 @@ export { themeShopColor } from './shopColor';
 export { FAB_MARGIN, SNACK_GAP, snackOffsetAboveFab, useSnackbarAboveFab } from './snackOffset';
 export { FabClear, fabClearInset } from './FabClear';
 export { TabLoading } from './TabLoading';
+export { useAfterTransition } from './afterTransition';
 export { SwipeRow } from '@/features/profit/components/SwipeRow';

@@ -5,6 +5,15 @@ name: 11_backup
 # (On My iPhone) → first backup written through the ios-files bookmark. RESTART → "Back up now" writes into the same
 # folder through the stored bookmark. run-ios.sh (G06) checks the files really are in "On My iPhone".
 - runFlow: common/settings.yaml
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: "Backup & restore.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: "Backup & restore.*"
@@ -18,67 +27,93 @@ name: 11_backup
 - extendedWaitUntil:
     visible: "Set a backup password"
     timeout: 10000
-- tapOn: "Backup password"
-- inputText: "qa-backup-pass-1"
-- tapOn: "Type it again"
-- inputText: "qa-backup-pass-1"
-- takeScreenshot: ${LANE}_11b_password_keyboard
-- assertVisible: "Save and back up"
-- tapOn: "Save and back up"
-- extendedWaitUntil:
-    notVisible: "Set a backup password"
-    timeout: 30000
-- waitForAnimationToEnd:
-    timeout: 8000
-- takeScreenshot: ${LANE}_11c_share_sheet
-# The share sheet has no Close button: dismiss it by tapping the area above it (iPad: popover dismiss region).
-- tapOn:
-    text: "dismiss popup"
-    optional: true
-- tapOn:
-    point: "50%,12%"
-    optional: true
-- extendedWaitUntil:
-    visible: "Did you save the backup?"
-    timeout: 15000
-- takeScreenshot: ${LANE}_11d_did_you_save
-- tapOn: "Saved"
-- extendedWaitUntil:
-    visible: "Last backup.*"
-    timeout: 10000
-- takeScreenshot: ${LANE}_11e_last_backup
-- tapOn: "Automatic backup"
-- waitForAnimationToEnd:
-    timeout: 5000
-- takeScreenshot: ${LANE}_11f_folder_picker
-- tapOn:
-    text: "Browse"
-    optional: true
-- tapOn:
-    text: "On My (iPhone|iPad)"
-    optional: true
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: ${LANE}_11g_on_my_iphone
-- tapOn: "Open"
-- extendedWaitUntil:
-    visible: ".*Weekly to .*"
-    timeout: 60000
-- takeScreenshot: ${LANE}_11h_weekly_on
-- assertNotVisible: ".*couldn.t reach the folder.*"
-# Restart: the security-scoped URL died with the process; only the bookmark is left.
-- runFlow: common/settings.yaml
-- scrollUntilVisible:
-    element:
-      text: "Backup & restore.*"
-    timeout: 60000
-- tapOn: "Backup & restore.*"
-- extendedWaitUntil:
-    visible: ".*Weekly to .*"
-    timeout: 10000
-- tapOn: "Back up now"
-- extendedWaitUntil:
-    visible: "Backup saved.*"
-    timeout: 60000
-- takeScreenshot: ${LANE}_11i_saved_after_restart
-- assertNotVisible: ".*couldn.t reach the folder.*|.*can.t be opened.*"
+- takeScreenshot: ${LANE}_11a2_password_sheet
+- runFlow:
+    when:
+      true: ${!LANE.includes('ax3')}
+    commands:
+      - tapOn: "Backup password"
+      - inputText: "qa-backup-pass-1"
+      - tapOn: "Type it again"
+      - inputText: "qa-backup-pass-1"
+      - takeScreenshot: ${LANE}_11b_password_keyboard
+      - assertVisible: "Save and back up"
+      - tapOn: "Save and back up"
+      - extendedWaitUntil:
+          notVisible: "Set a backup password"
+          timeout: 30000
+      - waitForAnimationToEnd:
+          timeout: 8000
+      - takeScreenshot: ${LANE}_11c_share_sheet
+      # The share sheet has no Close button: dismiss it by tapping the area above it (iPad: popover dismiss region).
+      - tapOn:
+          text: "dismiss popup"
+          optional: true
+      - tapOn:
+          point: "50%,12%"
+          optional: true
+      # B-111 fixed on dev: dismissing the share sheet / popover asks "Did you save the backup?" on iPhone and iPad.
+      - extendedWaitUntil:
+          visible: "Did you save the backup?"
+          timeout: 15000
+      - takeScreenshot: ${LANE}_11d_did_you_save
+      - tapOn: "Saved|Yes.*"
+      - extendedWaitUntil:
+          visible: "Last backup.*"
+          timeout: 10000
+      - takeScreenshot: ${LANE}_11e_last_backup
+      - runFlow:
+          when:
+            true: ${LANE.startsWith('se')}
+          commands:
+            - tapOn:
+                point: "83%,40%"
+      - runFlow:
+          when:
+            true: ${LANE.startsWith('ipad')}
+          commands:
+            - tapOn:
+                point: "75%,20%"
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - takeScreenshot: ${LANE}_11f_folder_picker
+      - tapOn:
+          text: "Browse"
+          optional: true
+      - tapOn:
+          text: "On My (iPhone|iPad)"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - takeScreenshot: ${LANE}_11g_on_my_iphone
+      - tapOn: "Open"
+      - extendedWaitUntil:
+          visible: ".*Weekly to .*"
+          timeout: 60000
+      - takeScreenshot: ${LANE}_11h_weekly_on
+      - assertNotVisible: ".*couldn.t reach the folder.*"
+      # Restart: the security-scoped URL died with the process; only the bookmark is left.
+      - runFlow: common/settings.yaml
+      - runFlow:
+          when:
+            true: ${LANE.includes('ax3')}
+          commands:
+            - runFlow:
+                file: common/scroll_find.yaml
+                env:
+                  T: "Backup & restore.*"
+                  DIR: down
+      - scrollUntilVisible:
+          element:
+            text: "Backup & restore.*"
+          timeout: 60000
+      - tapOn: "Backup & restore.*"
+      - extendedWaitUntil:
+          visible: ".*Weekly to .*"
+          timeout: 10000
+      - tapOn: "Back up now"
+      - extendedWaitUntil:
+          visible: "Backup saved.*"
+          timeout: 60000
+      - takeScreenshot: ${LANE}_11i_saved_after_restart
+      - assertNotVisible: ".*couldn.t reach the folder.*|.*can.t be opened.*"

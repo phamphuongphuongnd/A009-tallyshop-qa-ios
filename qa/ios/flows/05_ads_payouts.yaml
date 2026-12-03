@@ -16,6 +16,15 @@ name: 05_ads_payouts
     visible: ".*142\\.00.*"
     timeout: 15000
 - takeScreenshot: ${LANE}_05a_ads
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*2\\.01×.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: ".*2\\.01×.*"
@@ -27,11 +36,29 @@ name: 05_ads_payouts
     timeout: 15000
 - takeScreenshot: ${LANE}_05c_payouts
 - assertVisible: ".*[23]1\\.13.*"
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*#3416.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: ".*#3416.*"
     timeout: 60000
 - takeScreenshot: ${LANE}_05d_not_paid_out
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*Why Etsy holds your money.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: ".*Why Etsy holds your money.*"
