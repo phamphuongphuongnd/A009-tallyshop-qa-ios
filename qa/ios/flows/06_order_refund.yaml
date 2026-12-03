@@ -20,9 +20,11 @@ name: 06_order_refund
       - tapOn: "Willow & Wick.*"
       - waitForAnimationToEnd:
           timeout: 3000
-- extendedWaitUntil:
-    visible: "Etsy order number"
-    timeout: 10000
+# Largest text: the Live summary block pushes the form down.
+- scrollUntilVisible:
+    element:
+      text: "Etsy order number"
+    timeout: 40000
 - tapOn: "Etsy order number"
 - inputText: "9901"
 - takeScreenshot: ${LANE}_06a_order_keyboard
@@ -90,8 +92,9 @@ name: 06_order_refund
 - waitForAnimationToEnd:
     timeout: 2000
 - takeScreenshot: ${LANE}_06h_refund_keyboard
-- assertVisible: "Save refund"
-- tapOn: "Save refund"
+# SE: the number pad covers the "Save refund" button (a tap lands on key 0) -> the header "Save" is the way out.
+- assertVisible: "Save"
+- tapOn: "Save"
 - extendedWaitUntil:
     visible: ".*Refund.*5\\.00.*"
     timeout: 10000

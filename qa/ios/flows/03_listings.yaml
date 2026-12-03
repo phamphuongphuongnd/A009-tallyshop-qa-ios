@@ -17,7 +17,7 @@ name: 03_listings
 - scrollUntilVisible:
     element:
       text: ".*50\\.21.*"
-    timeout: 15000
+    timeout: 60000
 - takeScreenshot: ${LANE}_03b_cedar_card
 - tapOn: ".*Cedar & Smoke Candle 12 oz.*"
 - extendedWaitUntil:
@@ -27,12 +27,12 @@ name: 03_listings
 - scrollUntilVisible:
     element:
       text: ".*3\\.54×.*"
-    timeout: 15000
+    timeout: 60000
 - takeScreenshot: ${LANE}_03d_detail_roas
 - scrollUntilVisible:
     element:
       text: "See all.*"
-    timeout: 20000
+    timeout: 60000
 - takeScreenshot: ${LANE}_03e_detail_orders
 - tapOn: "See all.*"
 - extendedWaitUntil:

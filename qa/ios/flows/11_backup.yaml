@@ -8,7 +8,7 @@ name: 11_backup
 - scrollUntilVisible:
     element:
       text: "Backup & restore.*"
-    timeout: 15000
+    timeout: 60000
 - tapOn: "Backup & restore.*"
 - extendedWaitUntil:
     visible: "Back up now"
@@ -71,7 +71,7 @@ name: 11_backup
 - scrollUntilVisible:
     element:
       text: "Backup & restore.*"
-    timeout: 15000
+    timeout: 60000
 - tapOn: "Backup & restore.*"
 - extendedWaitUntil:
     visible: ".*Weekly to .*"

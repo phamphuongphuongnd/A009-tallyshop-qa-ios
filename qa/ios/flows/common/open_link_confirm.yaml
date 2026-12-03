@@ -1,8 +1,16 @@
 appId: com.mandaglobalvn.tallyshop
 ---
-# iOS asks 'Open in "Tallyshop"?' for a custom-scheme link opened from outside the app.
+# iOS asks 'Open in "Tallyshop"?' for a custom-scheme link opened from outside the app. The dialog can come late
+# (iPad, AX3 lane: run 6 found it after the flow had moved on and then blocking every later flow): wait for it.
+- scrollUntilVisible:
+    element:
+      text: "Open in.*"
+    timeout: 10000
+    optional: true
+- runFlow:
+    when:
+      visible: "Open in.*"
+    commands:
+      - tapOn: "Open"
 - waitForAnimationToEnd:
     timeout: 3000
-- tapOn:
-    text: "Open"
-    optional: true

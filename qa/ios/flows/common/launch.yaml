@@ -2,6 +2,12 @@ appId: com.mandaglobalvn.tallyshop
 ---
 # Relaunch (Maestro stops the app first) → tabs. The notification pre-prompt (after sample shops) is declined.
 - launchApp
+# A late 'Open in "Tallyshop"?' dialog of the previous flow survives the relaunch: dismiss it.
+- runFlow:
+    when:
+      visible: "Open in.*"
+    commands:
+      - tapOn: "Cancel"
 - runFlow:
     when:
       visible: "Get a weekly reminder.*"

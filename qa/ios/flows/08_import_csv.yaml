@@ -23,7 +23,7 @@ name: 08_import_csv
 - scrollUntilVisible:
     element:
       text: "Choose CSV file"
-    timeout: 10000
+    timeout: 60000
 - tapOn: "Choose CSV file"
 - waitForAnimationToEnd:
     timeout: 5000

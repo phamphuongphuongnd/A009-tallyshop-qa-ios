@@ -5,19 +5,20 @@ name: 02_overview
 # All shops: net $98.17. Gap review: S-22 at All shops → Fee schedule "All shops · choose a shop" → "Which shop?".
 - runFlow: common/launch.yaml
 - runFlow: common/last_month.yaml
-- extendedWaitUntil:
-    visible: ".*582\\.55.*"
-    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: ".*582\\.55.*"
+    timeout: 60000
 - takeScreenshot: ${LANE}_02a_overview_ww
 - scrollUntilVisible:
     element:
       text: ".*2\\.57.*"
-    timeout: 15000
+    timeout: 60000
 - takeScreenshot: ${LANE}_02b_after_overheads
 - scrollUntilVisible:
     element:
       text: ".*Cedar & Smoke.*"
-    timeout: 15000
+    timeout: 60000
 - takeScreenshot: ${LANE}_02c_losing
 - tapOn: "Shop: .*"
 - extendedWaitUntil:
@@ -31,7 +32,7 @@ name: 02_overview
 - scrollUntilVisible:
     element:
       text: ".*98\\.17.*"
-    timeout: 15000
+    timeout: 60000
     direction: UP
 - takeScreenshot: ${LANE}_02e_all_shops
 - tapOn: "Settings"

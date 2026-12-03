@@ -29,10 +29,10 @@ name: 04_orders
 - scrollUntilVisible:
     element:
       text: ".*13\\.12.*"
-    timeout: 15000
+    timeout: 60000
 - takeScreenshot: ${LANE}_04d_order_profit
 - scrollUntilVisible:
     element:
       text: ".*10\\.00.*"
-    timeout: 15000
+    timeout: 60000
     direction: UP

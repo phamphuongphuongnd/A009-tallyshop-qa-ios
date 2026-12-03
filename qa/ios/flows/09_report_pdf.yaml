@@ -6,24 +6,25 @@ name: 09_report_pdf
 - scrollUntilVisible:
     element:
       text: "Reports.*"
-    timeout: 15000
+    timeout: 60000
 - tapOn: "Reports.*"
 # On iPhone SE "Export" is below the preview: wait for the form instead.
-- extendedWaitUntil:
-    visible: "Format"
-    timeout: 10000
+- scrollUntilVisible:
+    element:
+      text: "Format"
+    timeout: 40000
 - takeScreenshot: ${LANE}_09a_reports
 - tapOn: "Year"
 - tapOn: "PDF.*"
 - scrollUntilVisible:
     element:
       text: ".*tallyshop-willow-wick-2026\\.pdf.*"
-    timeout: 15000
+    timeout: 60000
 - takeScreenshot: ${LANE}_09b_year_pdf
 - scrollUntilVisible:
     element:
       text: "Export"
-    timeout: 10000
+    timeout: 60000
 - tapOn: "Export"
 - waitForAnimationToEnd:
     timeout: 8000

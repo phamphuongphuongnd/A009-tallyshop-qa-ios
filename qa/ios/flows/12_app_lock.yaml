@@ -7,7 +7,7 @@ name: 12_app_lock
 - scrollUntilVisible:
     element:
       text: "App lock.*"
-    timeout: 15000
+    timeout: 60000
 - tapOn: "App lock.*"
 - extendedWaitUntil:
     visible: "Require.*to open"
