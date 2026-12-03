@@ -12,7 +12,7 @@ describe('loadEngineData on a larger data set (B-11 / B-12 loader)', () => {
     expect(all.orderItems).toHaveLength(600 + 200);
     expect(all.orders.every((o) => typeof o.offsite === 'boolean' && typeof o.labelOnEtsy === 'boolean')).toBe(true);
     expect(all.refunds.filter((r) => r.restockable)).toHaveLength(15);
-    expect(all.orders.find((o) => o.etsyOrderId === '100020')).toMatchObject({ offsite: true, shippingCents: 499, labelCents: null, procFeeActualCents: 140, source: 'csv' });
+    expect(all.orders.find((o) => o.etsyOrderId === '100020')).toMatchObject({ offsite: true, shippingCents: 499, labelCents: null, procFeeActualCents: 140 });
   });
 
   it('a shop filter returns exactly that shop’s rows, items of one order in insertion order', () => {

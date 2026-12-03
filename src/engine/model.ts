@@ -3,7 +3,7 @@
  * (listings, shop, reports) and Payouts read from it. Rebuild when data changes (< 100 ms for 5,000 orders).
  */
 import { pickFeeSchedule, sortSchedules } from './feeSchedule';
-import { computeOrder, type OrderResult } from './order';
+import { computeOrder, type OrderContext, type OrderResult } from './order';
 import type {
   AdEntry,
   Deposit,
@@ -39,6 +39,8 @@ export interface EngineModel {
   itemsByOrder: Map<Id, OrderItem[]>;
   refundsByOrder: Map<Id, Refund[]>;
   unitCosts: UnitCostLookup;
+  /** Results that depend only on the (immutable) model, e.g. listing revenue per ad-entry range. */
+  memo: Map<string, unknown>;
 }
 
 function groupBy<T>(rows: readonly T[], key: (r: T) => Id): Map<Id, T[]> {
@@ -68,37 +70,107 @@ export function compareOrders(a: Order, b: Order): number {
   return ia < ib ? -1 : ia > ib ? 1 : 0;
 }
 
-/** Orders dated in the period from a date-sorted list (binary search, oldest first). */
-export function sliceByDate(sorted: readonly OrderResult[], period: Period): OrderResult[] {
+/** Index of the first order dated on or after `from` in a date-sorted list (binary search). */
+export function firstOnOrAfter(sorted: readonly OrderResult[], from: string): number {
   let lo = 0;
   let hi = sorted.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (sorted[mid].order.orderDate < period.from) lo = mid + 1;
+    if (sorted[mid].order.orderDate < from) lo = mid + 1;
     else hi = mid;
   }
+  return lo;
+}
+
+/** Orders dated in the period from a date-sorted list (binary search, oldest first). */
+export function sliceByDate(sorted: readonly OrderResult[], period: Period): OrderResult[] {
+  const lo = firstOnOrAfter(sorted, period.from);
   const out: OrderResult[] = [];
   for (let i = lo; i < sorted.length && sorted[i].order.orderDate <= period.to; i++) out.push(sorted[i]);
   return out;
 }
 
-/** Same order as compareOrders, with the sort keys computed once (5,000 orders). */
-function sortOrders(orders: readonly Order[]): Order[] {
-  const keyed = orders.map((o) => {
-    const n = o.etsyOrderId ?? '';
-    const num = n === '' ? NaN : Number(n);
-    return { o, d: o.orderDate, n, num, id: String(o.id) };
-  });
-  keyed.sort((a, b) => {
-    if (a.d !== b.d) return a.d < b.d ? -1 : 1;
-    if (a.n !== b.n) {
-      if (Number.isFinite(a.num) && Number.isFinite(b.num)) return a.num - b.num;
-      return a.n < b.n ? -1 : 1;
-    }
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
-  return keyed.map((k) => k.o);
+/** YYYYMMDD as a number for "YYYY-MM-DD" (same order as the text), NaN otherwise. */
+function dateKey(d: string): number {
+  if (d.length !== 10 || d.charCodeAt(4) !== 45 || d.charCodeAt(7) !== 45) return NaN;
+  let k = 0;
+  for (let i = 0; i < 10; i++) {
+    if (i === 4 || i === 7) continue;
+    const c = d.charCodeAt(i) - 48;
+    if (c < 0 || c > 9) return NaN;
+    k = k * 10 + c;
+  }
+  return k;
 }
+
+/** Number(s) when finite, NaN otherwise — plain digit strings (the usual Etsy order number) without Number(). */
+function orderNumberKey(s: string): number {
+  if (s === '') return NaN;
+  const len = s.length;
+  if (len <= 15) {
+    let k = 0;
+    let i = 0;
+    for (; i < len; i++) {
+      const c = s.charCodeAt(i) - 48;
+      if (c < 0 || c > 9) break;
+      k = k * 10 + c;
+    }
+    if (i === len) return k;
+  }
+  const x = Number(s);
+  return Number.isFinite(x) ? x : NaN;
+}
+
+/**
+ * Same order as compareOrders, with every key computed once per order and the sort run on an index array over
+ * plain number arrays (no per-comparison Number() / String() or date-string compares).
+ */
+function sortOrders(orders: readonly Order[]): Order[] {
+  const n = orders.length;
+  const day = new Float64Array(n);
+  const num = new Float64Array(n);
+  const str: string[] = new Array(n);
+  const ids: string[] = new Array(n);
+  const idx: number[] = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = orders[i];
+    day[i] = dateKey(o.orderDate);
+    const s = o.etsyOrderId ?? '';
+    str[i] = s;
+    num[i] = orderNumberKey(s);
+    ids[i] = typeof o.id === 'string' ? o.id : String(o.id);
+    idx[i] = i;
+  }
+  idx.sort((a, b) => {
+    const da = day[a];
+    const db = day[b];
+    if (da !== db) {
+      // NaN = not a "YYYY-MM-DD" string: fall back to the text compare compareOrders uses.
+      if (da === da && db === db) return da - db;
+      const ta = orders[a].orderDate;
+      const tb = orders[b].orderDate;
+      if (ta !== tb) return ta < tb ? -1 : 1;
+    }
+    const sa = str[a];
+    const sb = str[b];
+    if (sa !== sb) {
+      const xa = num[a];
+      const xb = num[b];
+      // NaN = empty or not a number: compare as text (exactly like compareOrders).
+      if (xa === xa && xb === xb) return xa - xb;
+      return sa < sb ? -1 : 1;
+    }
+    const ia = ids[a];
+    const ib = ids[b];
+    return ia < ib ? -1 : ia > ib ? 1 : 0;
+  });
+  const out: Order[] = new Array(n);
+  for (let i = 0; i < n; i++) out[i] = orders[idx[i]];
+  return out;
+}
+
+const NO_REFUNDS: readonly Refund[] = [];
+const NO_ITEMS: readonly OrderItem[] = [];
 
 export function buildModel(data: EngineData): EngineModel {
   const shopById = new Map(data.shops.map((s) => [s.id, s] as const));
@@ -107,7 +179,13 @@ export function buildModel(data: EngineData): EngineModel {
   const listingsByShop = groupBy(data.listings, (l) => l.shopId);
   const schedulesByShop = new Map<Id, FeeSchedule[]>();
   for (const [k, v] of groupBy(data.feeSchedules, (f) => f.shopId)) schedulesByShop.set(k, sortSchedules(v));
-  const itemsByOrder = groupBy<OrderItem>(data.orderItems, (i) => i.orderId);
+  // Items: the biggest table (≈ 2 per order) — grouped with a plain loop.
+  const itemsByOrder = new Map<Id, OrderItem[]>();
+  for (const it of data.orderItems) {
+    const arr = itemsByOrder.get(it.orderId);
+    if (arr) arr.push(it);
+    else itemsByOrder.set(it.orderId, [it]);
+  }
   const refundsByOrder = groupBy<Refund>(data.refunds, (r) => r.orderId);
   for (const arr of refundsByOrder.values()) arr.sort((a, b) => (a.refundDate < b.refundDate ? -1 : a.refundDate > b.refundDate ? 1 : 0));
   const unitCosts = buildUnitCostLookup(data.unitCosts);
@@ -116,19 +194,28 @@ export function buildModel(data: EngineData): EngineModel {
   const orderResultById = new Map<Id, OrderResult>();
   const ordersByShop = new Map<Id, OrderResult[]>();
   const sortedOrders = sortOrders(data.orders);
+  // One context object reused for every order (computeOrder reads it, never keeps it).
+  const ctx: OrderContext = { shop: undefined, schedule: undefined, listingById, unitCosts };
+  let shopId: Id | undefined;
+  let shopSchedules: FeeSchedule[] = [];
+  let shopArr: OrderResult[] = [];
   for (const o of sortedOrders) {
     orderById.set(o.id, o);
-    const schedules = schedulesByShop.get(o.shopId) ?? [];
-    const res = computeOrder(o, itemsByOrder.get(o.id) ?? [], refundsByOrder.get(o.id) ?? [], {
-      shop: shopById.get(o.shopId),
-      schedule: pickFeeSchedule(schedules, o.orderDate),
-      listingById,
-      unitCosts,
-    });
+    if (o.shopId !== shopId) {
+      shopId = o.shopId;
+      ctx.shop = shopById.get(shopId);
+      shopSchedules = schedulesByShop.get(shopId) ?? [];
+      let arr = ordersByShop.get(shopId);
+      if (!arr) {
+        arr = [];
+        ordersByShop.set(shopId, arr);
+      }
+      shopArr = arr;
+    }
+    ctx.schedule = pickFeeSchedule(shopSchedules, o.orderDate);
+    const res = computeOrder(o, itemsByOrder.get(o.id) ?? NO_ITEMS, refundsByOrder.get(o.id) ?? NO_REFUNDS, ctx);
     orderResultById.set(o.id, res);
-    const arr = ordersByShop.get(o.shopId);
-    if (arr) arr.push(res);
-    else ordersByShop.set(o.shopId, [res]);
+    shopArr.push(res);
   }
 
   return {
@@ -147,6 +234,7 @@ export function buildModel(data: EngineData): EngineModel {
     itemsByOrder,
     refundsByOrder,
     unitCosts,
+    memo: new Map(),
   };
 }
 

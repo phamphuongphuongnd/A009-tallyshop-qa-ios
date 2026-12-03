@@ -13,10 +13,19 @@ name: 12_app_lock
     visible: "Require.*to open"
     timeout: 10000
 - takeScreenshot: ${LANE}_12a_s24
-# Row title and the Switch carry the same label; only the Switch (2nd match) toggles.
-- tapOn:
-    text: "Require.*to open"
-    index: 1
+# The Switch has no element of its own for Maestro (row and Switch share one label): tap it by position.
+- runFlow:
+    when:
+      true: ${LANE.startsWith('ipad')}
+    commands:
+      - tapOn:
+          point: "74%,9%"
+- runFlow:
+    when:
+      true: ${LANE.startsWith('se')}
+    commands:
+      - tapOn:
+          point: "84%,17%"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_12b_after_toggle

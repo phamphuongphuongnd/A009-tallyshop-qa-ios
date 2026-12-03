@@ -1,7 +1,8 @@
 /** Payouts — Held by Etsy and FIFO order status (product.md §3.7, S-17). */
 import { monthOf } from './dates';
 import { sum } from './money';
-import type { EngineModel } from './model';
+import { firstOnOrAfter, type EngineModel } from './model';
+import type { OrderResult } from './order';
 import type { Id, IsoDate } from './types';
 
 export type PayoutStatus = 'paidOut' | 'partly' | 'held';
@@ -53,8 +54,16 @@ export function payoutsForShop(model: EngineModel, shopId: Id, asOf?: IsoDate): 
   const opening = shop?.openingBalanceCents ?? 0;
 
   const allOrders = model.ordersByShop.get(shopId) ?? [];
-  const tracked = allOrders.filter((o) => inRange(o.order.orderDate));
-  const estimatedPayouts = sum(tracked.map((o) => o.estimatedPayout));
+  // Orders are date-sorted: tracked ones are one contiguous run (binary search for the start).
+  const tracked: OrderResult[] = [];
+  let estimatedPayouts = 0;
+  let refundDebits = 0;
+  for (let k = from === null ? 0 : firstOnOrAfter(allOrders, from); k < allOrders.length; k++) {
+    const o = allOrders[k];
+    if (asOf !== undefined && o.order.orderDate > asOf) break;
+    tracked.push(o);
+    estimatedPayouts += o.estimatedPayout;
+  }
 
   const adCharges = sum((model.adEntriesByShop.get(shopId) ?? []).filter((e) => inRange(e.toDate)).map((e) => e.spendCents));
   const fromMonth = from === null ? null : monthOf(from);
@@ -64,9 +73,9 @@ export function payoutsForShop(model: EngineModel, shopId: Id, asOf?: IsoDate): 
       .filter((o) => o.chargedByEtsy && (fromMonth === null || o.month >= fromMonth) && (asOfMonth === null || o.month <= asOfMonth))
       .map((o) => o.amountCents),
   );
-  let refundDebits = 0;
   for (const o of allOrders) {
-    for (const r of o.refunds) if (inRange(r.refund.refundDate)) refundDebits += r.refundDebit;
+    const rs = o.refunds;
+    for (let j = 0; j < rs.length; j++) if (inRange(rs[j].refund.refundDate)) refundDebits += rs[j].refundDebit;
   }
   const deposits = sum((model.depositsByShop.get(shopId) ?? []).filter((d) => inRange(d.depositDate)).map((d) => d.amountCents));
 

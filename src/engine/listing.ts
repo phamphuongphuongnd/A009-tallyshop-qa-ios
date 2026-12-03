@@ -111,9 +111,10 @@ export function listingsInPeriod(
   for (const l of model.listingsByShop.get(shopId) ?? []) get(l.id);
 
   for (const o of periodOrders ?? ordersInPeriod(model, shopId, period)) {
-    const seen = new Set<Id>();
-    for (const it of o.items) {
-      const a = get(it.listingId);
+    const items = o.items;
+    for (let j = 0; j < items.length; j++) {
+      const it = items[j];
+      const a = accs.get(it.listingId) ?? get(it.listingId);
       a.units += it.qty;
       a.revenue += it.revenue;
       a.txn += it.txnFee;
@@ -125,8 +126,15 @@ export function listingsInPeriod(
       a.refunds += it.refundNet;
       a.labor += it.labor;
       if (it.costMissing) a.costMissing = true;
-      if (!seen.has(it.listingId)) {
-        seen.add(it.listingId);
+      // First line of this Listing in the order? (orders have a handful of lines: a scan beats a Set.)
+      let first = true;
+      for (let k = 0; k < j; k++) {
+        if (items[k].listingId === it.listingId) {
+          first = false;
+          break;
+        }
+      }
+      if (first) {
         a.orders++;
         a.orderIds.push(o.order.id);
         if (o.labelEstimated) a.estLabel++;

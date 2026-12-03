@@ -5,20 +5,22 @@
  */
 import {
   allShopsInPeriod,
-  buildReport,
   monthPeriod,
   monthsInPeriod,
+  ordersInPeriod,
+  reportPeriod,
+  type AllShopsPeriodResult,
   type EngineModel,
   type Id,
   type IsoMonth,
   type Period,
-  type Report,
   type ReportItemRow,
   type ReportRange,
   type ShopTotals,
 } from '@/engine';
 import { t } from '@/i18n';
 import { formatDeduction, formatLongDate, formatMoney, formatMonth } from '@/pdf/format';
+import { cachedPeriodView, memoForModel } from '@/state/engineCache';
 
 export type { ReportRange } from '@/engine';
 /** S-21 Format: "PDF" · "CSV – orders" · "CSV – summary" — one file, one share sheet per export (PLAN 2D decision). */
@@ -110,8 +112,12 @@ export interface ReportView {
   listings: ReportListingRow[];
   /** Year reports: 12 months (zeros included). Null for a month. */
   months: ReportMonth[] | null;
-  /** One row per Order item (CSV). */
-  items: ReportItemRow[];
+  /** One row per Order item (CSV – orders only): built on first call, then kept (the preview never needs it). */
+  items: () => ReportItemRow[];
+  /** Some order used a default label or an estimated processing fee (PDF note). */
+  hasEstimated: boolean;
+  /** "By listing" rows for the preview and the PDF (top 25 + Other when long), computed once. */
+  table: ListingTable;
   hasData: boolean;
   /** "tallyshop-willow-wick-2026-11" — add ".pdf", ".csv" (orders) or "-summary.csv". */
   fileBase: string;
@@ -224,9 +230,50 @@ function rangeLabel(p: Period): string {
   return t('payouts:s21.dateRange', { from: sameYear ? from.replace(/, \d{4}$/, '') : from, to });
 }
 
+/** One row per Order item of the shops in the period (same rows as the engine's buildReport, without its months). */
+export function reportItems(model: EngineModel, shopIds: readonly Id[], period: Period): ReportItemRow[] {
+  const items: ReportItemRow[] = [];
+  for (const shopId of shopIds) {
+    const shopName = model.shopById.get(shopId)?.name ?? '';
+    for (const o of ordersInPeriod(model, shopId, period)) {
+      const estimated = o.labelEstimated || o.procFeeEstimated;
+      for (const it of o.items) {
+        items.push({
+          shopId,
+          shopName,
+          orderId: o.order.id,
+          etsyOrderId: o.order.etsyOrderId ?? null,
+          date: o.order.orderDate,
+          listingId: it.listingId,
+          listingName: model.listingById.get(it.listingId)?.name ?? '',
+          variationName: it.variationId === null ? '' : (model.variationById.get(it.variationId)?.name ?? ''),
+          qty: it.qty,
+          revenue: it.revenue,
+          txnFee: it.txnFee,
+          procFee: it.procFee,
+          renewalFee: it.renewalFee,
+          offsiteFee: it.offsiteFee,
+          label: it.label,
+          unitCost: it.unitCost,
+          refundNet: it.refundNet,
+          profitBeforeAds: it.profitBeforeAds,
+          estimated,
+        });
+      }
+    }
+  }
+  return items;
+}
+
+/**
+ * Perf (A13 targets: preview < 0.3 s, PDF year < 3 s): the totals come from 2C's period-view cache (a month already on
+ * Overview is a cache hit), the 12 months of a year are one memo per model, and the order-item rows are only built for
+ * "CSV – orders". No engine buildReport (it computed the 12 months a second time and every item row).
+ */
 export function reportView(model: EngineModel, shopIds: readonly Id[], range: ReportRange): ReportView {
-  const report: Report = buildReport(model, shopIds, range);
-  const s = report.summary;
+  const period = reportPeriod(range);
+  const ids = [...shopIds];
+  const s: AllShopsPeriodResult = cachedPeriodView(model, ids, period);
   const multiShop = shopIds.length > 1;
   const nameOf = (id: Id) => model.shopById.get(id)?.name ?? '';
   const shopLabel = multiShop ? t('common:allShops') : nameOf(shopIds[0]);
@@ -276,19 +323,23 @@ export function reportView(model: EngineModel, shopIds: readonly Id[], range: Re
   }
 
   // Full totals per month (fee split + sales tax too) so the year CSV summary has the same lines as a month's.
+  // allShopsInPeriod per month via the shared cache would thrash its 6 slots: one memo for the whole year instead.
   const months =
     range.kind === 'year'
-      ? monthsInPeriod(report.period).map((m) => ({ month: m, label: formatMonth(m), totals: allShopsInPeriod(model, shopIds, monthPeriod(m)) as ShopTotals }))
+      ? memoForModel(model, `2d-months|${ids.join(',')}|${range.year}`, () =>
+          monthsInPeriod(period).map((m) => ({ month: m, label: formatMonth(m), totals: allShopsInPeriod(model, ids, monthPeriod(m)) as ShopTotals })),
+        )
       : null;
+  let items: ReportItemRow[] | null = null;
 
   return {
     range,
-    period: report.period,
-    shopIds: [...shopIds],
+    period,
+    shopIds: ids,
     multiShop,
     shopLabel,
     periodLabel,
-    rangeLabel: rangeLabel(report.period),
+    rangeLabel: rangeLabel(period),
     previewTitle: t('payouts:s21.preview', { shop: shopLabel, period: periodLabel }),
     lines: previewLines(s),
     feeLines: feeLines(s),
@@ -297,8 +348,10 @@ export function reportView(model: EngineModel, shopIds: readonly Id[], range: Re
     shops: multiShop ? s.shops.map((x) => ({ shopId: x.shopId, name: nameOf(x.shopId), totals: x })) : [],
     listings,
     months,
-    items: report.items,
-    hasData: report.items.length > 0 || s.adSpendCents > 0 || s.overheads > 0,
+    items: () => (items ??= reportItems(model, ids, period)),
+    hasEstimated: s.estimatedLabelOrders + s.estimatedProcFeeOrders > 0,
+    table: listingTable({ listings }),
+    hasData: s.orders > 0 || s.adSpendCents > 0 || s.overheads > 0,
     fileBase: reportFileBase(shopLabel, range),
   };
 }

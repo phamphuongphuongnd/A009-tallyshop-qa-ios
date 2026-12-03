@@ -220,7 +220,7 @@ describe('S-21 slugs and empty period', () => {
     const { ww, model } = sampleDb();
     const v = reportView(model([ww]), [ww], { kind: 'month', month: '2026-08' });
     expect(v.hasData).toBe(false);
-    expect(v.items).toEqual([]);
+    expect(v.items()).toEqual([]);
     const [header, ...rows] = parse(reportItemsCsv(v));
     expect(header[0]).toBe('Order');
     expect(rows).toEqual([]);

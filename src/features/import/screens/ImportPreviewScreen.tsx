@@ -80,12 +80,17 @@ function ImportPreviewScreenBody() {
               <View style={styles.grow}>
                 <Txt>{l.text}</Txt>
                 {l.key === 'errorRows' && openErrors
-                  ? p.errors.map((e, i) => (
+                  ? p.errors.slice(0, MAX_ERRORS_SHOWN).map((e, i) => (
                       <Txt key={i} variant="caption" color="inkMuted">
                         {e.message}
                       </Txt>
                     ))
                   : null}
+                {l.key === 'errorRows' && openErrors && p.errors.length > MAX_ERRORS_SHOWN ? (
+                  <Txt variant="caption" color="inkMuted">
+                    {t('orders:s14b.moreErrors', { count: p.errors.length - MAX_ERRORS_SHOWN })}
+                  </Txt>
+                ) : null}
                 {l.key === 'errorRows' && !openErrors && p.errors[0] ? (
                   <Txt variant="caption" color="inkMuted" numberOfLines={2}>
                     {p.errors[0].message}
@@ -121,6 +126,9 @@ function ImportPreviewScreenBody() {
     </ImportFrame>
   );
 }
+
+/** A broken 5,000-row file can list thousands of problems: the first 50 are drawn, then "…and 4,950 more". */
+const MAX_ERRORS_SHOWN = 50;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },

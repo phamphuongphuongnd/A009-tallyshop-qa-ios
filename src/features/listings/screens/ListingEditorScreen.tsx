@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { errText } from '@/features/shops/components/errors';
@@ -38,6 +38,8 @@ import {
 
 import {
   addVariationDraft,
+  costSnapshotOf,
+  rebaseCosts,
   LABOR_MINUTES_MAX,
   LISTING_NAME_MAX,
   listingWarnings,
@@ -47,7 +49,7 @@ import {
   type ListingForm,
   type VariationDraft,
 } from '../logic/listingForm';
-import { listingActions, useListing, useListingDeleteInfo, useListingInitialForm } from '../logic/hooks';
+import { listingActions, useListing, useListingCostSnapshot, useListingDeleteInfo, useListingInitialForm } from '../logic/hooks';
 import type { CostApply } from '../logic/listingService';
 
 const FIELD_ORDER = ['shop', 'name', 'etsyListingId', 'unitCostCents', 'costFrom', 'variations', 'defaultLabelCents', 'laborMinutes'] as const;
@@ -107,6 +109,21 @@ function ListingEditor({
   const { colors } = useTheme();
   const [form, setForm] = useState(initial);
   const latest = useRef(initial);
+  // What the form started from (B-32): cost fields count as changed only against this, never against the database.
+  const [baseline, setBaseline] = useState(initial);
+  const baseRef = useRef(initial);
+  const snapshot = useListingCostSnapshot(id);
+  const snapshotKey = snapshot ? JSON.stringify(snapshot) : null;
+  useEffect(() => {
+    // S-09 (opened from this editor) saved a cost row: untouched cost fields follow the database, edited ones stay.
+    if (!snapshot || snapshotKey === JSON.stringify(costSnapshotOf(baseRef.current))) return;
+    const r = rebaseCosts(latest.current, baseRef.current, snapshot);
+    latest.current = r.form;
+    baseRef.current = r.baseline;
+    setForm(r.form);
+    setBaseline(r.baseline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the snapshot's content
+  }, [snapshotKey]);
   const [errors, setErrors] = useState<Partial<Record<string, FieldError>>>({});
   const [busy, setBusy] = useState(false);
   const [costAsk, setCostAsk] = useState<{ orders: number; choice: CostApply } | null>(null);
@@ -115,7 +132,7 @@ function ListingEditor({
   const { saved, leave } = useLeaveAfterSave();
   const scroll = useFieldScroll();
   const isNew = id === undefined;
-  const dirty = !sameForm(initial, form) && !saved;
+  const dirty = !sameForm(baseline, form) && !saved;
 
   const update = (next: ListingForm) => {
     latest.current = next;
@@ -129,7 +146,7 @@ function ListingEditor({
 
   const finish = async (costApply?: CostApply) => {
     setBusy(true);
-    const r = await listingActions.save(shopId, latest.current, { id, costApply });
+    const r = await listingActions.save(shopId, latest.current, { id, costApply, baseline: baseRef.current });
     setBusy(false);
     if (!r.ok) {
       setErrors(r.errors);
@@ -149,7 +166,7 @@ function ListingEditor({
       return;
     }
     if (id !== undefined) {
-      const plan = listingActions.plan(id, latest.current);
+      const plan = listingActions.plan(id, latest.current, baseRef.current);
       if (plan.needsCostChoice) {
         setCostAsk({ orders: plan.orders, choice: 'fromToday' });
         return;

@@ -1,5 +1,6 @@
 /**
- * S-24 App lock for screens and the root layout. Jest imports the inner files (lock, controller, actions).
+ * App lock for the root layout (LockGate) and screens. The S-24 settings hook is in ./settings.ts (imports the
+ * backup native module for its random bytes — kept off the startup path, cold start). Jest imports the inner files (lock, controller, actions).
  * Root layout plug-ins (app/_layout.tsx, coordinator — TODO(merge 2E)):
  *   const { locked } = useAppLockGate();  const cover = usePrivacyCover();
  *   wrap the stack in `lockShieldA11y(locked || cover)`, draw the lock screen over it while
@@ -9,14 +10,13 @@ import { requireOptionalNativeModule } from 'expo';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { nativeRng } from '@/backup/native';
-import { db, useLive } from '@/db';
+import { db } from '@/db/client';
+import { useLive } from '@/db/useLive';
 import { getSettings, type AppSettings } from '@/db/repos/settings';
 import { t } from '@/i18n';
 
-import * as A from './actions';
 import { lockStore, unlockSeller, unlockWithPin } from './controller';
-import { privacyCoverVisible, unlockMethod, type AuthCapability, type BiometricKind, type LockAfter, type UnlockMethod } from './lock';
+import { privacyCoverVisible, type AuthCapability } from './lock';
 import { expoAuthAdapter } from './native';
 import { applyRecentsHiding, type RecentsPort } from './recents';
 
@@ -38,7 +38,7 @@ export { lockStore, withLockSuspended, type PinOutcome, type UnlockOutcome } fro
 export { expoAuthAdapter } from './native';
 export { lockAfterLabel, lockRowSubtitle, lockSwitchLabel, unlockHint } from './text';
 
-function useLockSettings(): Pick<AppSettings, 'appLock' | 'lockAfter' | 'appPinHash'> {
+export function useLockSettings(): Pick<AppSettings, 'appLock' | 'lockAfter' | 'appPinHash'> {
   'use no memo';
   return useLive(
     () => {
@@ -138,27 +138,6 @@ export function useLocked(): boolean {
   return useSyncExternalStore(lockStore.subscribe, lockStore.get).locked;
 }
 
-/** S-24 screen state + actions. */
-export function useAppLockSettings() {
-  'use no memo';
-  const s = useLockSettings();
-  const cap = useAuthCapability();
-  const method: UnlockMethod | null = cap ? unlockMethod(cap, s) : null;
-  return {
-    appLock: s.appLock,
-    lockAfter: s.lockAfter,
-    capability: cap,
-    biometric: (cap?.biometric ?? null) as BiometricKind | null,
-    /** 'pin' / 'needs_pin' = this phone uses the app PIN (no biometrics). */
-    method,
-    /** Switch on: 'needs_pin' → show "Set a PIN" (4–6 digits twice), then `setPin(pin, again, true)`. */
-    enable: () => (cap ? A.enableAppLock(db, cap) : ('needs_pin' as const)),
-    /** Switch off: 'needs_pin' → ask the app PIN, call again with it. */
-    disable: (pin?: string) => (cap ? A.disableAppLock(db, cap, pin) : Promise.resolve('needs_pin' as const)),
-    setPin: (pin: string, again: string, enableLock = false) => A.setAppPin(db, pin, again, nativeRng, { enableLock }),
-    setLockAfter: (v: LockAfter) => A.setLockAfter(db, v),
-  };
-}
 
 /** Lock screen ("Tallyshop is locked" · Unlock). */
 export function useLockScreen() {

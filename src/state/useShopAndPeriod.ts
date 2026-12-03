@@ -5,16 +5,19 @@
  * The choice lives in the settings table, so every screen follows it and it is kept after closing the app.
  * All hooks opt out of React Compiler ('use no memo', fact react-compiler-use-no-memo).
  */
+import { useEffect } from 'react';
+
 import { db } from '@/db/client';
 import { loadEngineData } from '@/db/toEngine';
 import { listShops } from '@/db/repos/shops';
 import type { Shop } from '@/db/types';
 import { useLive, useTablesVersion, type LiveTable } from '@/db/useLive';
-import { previousPeriod, type AllShopsPeriodResult, type EngineModel, type IsoDate, type Period } from '@/engine';
+import { periodPreset, previousPeriod, type PeriodPreset, type AllShopsPeriodResult, type EngineModel, type IsoDate, type Period } from '@/engine';
 
 import { useAfterFrame } from './afterFrame';
-import { cachedPeriodView, sharedEngineModel } from './engineCache';
-import { resolvePeriod, resolveShopSelection, sharedThroughMonth, type PeriodChoice, type ResolvedShops, type ShopSelection } from './shopAndPeriod';
+import { cancelIdleTasks, replaceIdleTasks } from './idleQueue';
+import { cachedPeriodView, peekPeriodView, peekSharedModel, sharedEngineModel } from './engineCache';
+import { PERIOD_PRESETS, resolvePeriod, resolveShopSelection, sharedThroughMonth, type PeriodChoice, type ResolvedShops, type ShopSelection } from './shopAndPeriod';
 import { readPeriodChoice, readShopSelection, savePeriodChoice, saveShopSelection } from './shopAndPeriodStore';
 import { todayIso } from './today';
 
@@ -111,6 +114,67 @@ export function usePeriodView(): { model: EngineModel; view: AllShopsPeriodResul
 export function usePeriodViewReady(): { ready: boolean; sp: ShopAndPeriod } {
   'use no memo';
   const sp = useShopAndPeriod();
+  const version = useTablesVersion(ENGINE_TABLES);
   const key = viewKey(sp);
-  return { ready: useAfterFrame(key, shownViews.has(key)), sp };
+  const model = peekSharedModel(sharedThroughMonth(sp.period, sp.today), version);
+  const cached = model !== undefined && peekPeriodView(model, sp.shopIds, sp.period) !== undefined;
+  return { ready: useAfterFrame(key, cached || shownViews.has(key)), sp };
+}
+
+/** Presets worked out first (most used): the rest only once the period sheet (S-05) is opened. */
+export const COMMON_PRESETS: readonly PeriodPreset[] = ['thisMonth', 'lastMonth', 'thisYear'];
+
+/** The given presets' periods and the one before each (Overview's "vs" line), current period's previous first. */
+export function presetPeriods(sp: Pick<ShopAndPeriod, 'period' | 'today'>, presets: readonly PeriodPreset[] = PERIOD_PRESETS): Period[] {
+  const out: Period[] = [];
+  const add = (p: Period) => {
+    if (!out.some((q) => q.from === p.from && q.to === p.to)) out.push(p);
+  };
+  add(previousPeriod(sp.period));
+  for (const preset of presets) {
+    const p = periodPreset(preset, sp.today);
+    add(p);
+    add(previousPeriod(p));
+  }
+  return out;
+}
+
+/**
+ * Perf round 3 (period change 0.72 s on the emulator): while the user reads, compute the period views of `presets`
+ * (and the period before each) for the shops on screen through the idle queue (one view per task, paused while the
+ * user touches the screen, never in the background), so choosing a period in S-05 finds its numbers cached. Only
+ * periods of the same throughMonth (the shared model in hand).
+ */
+export function useWarmPeriodViews(
+  model: EngineModel | undefined,
+  sp: ShopAndPeriod,
+  o: { presets?: readonly PeriodPreset[]; owner?: string; priority?: number; delayMs?: number } = {},
+): void {
+  'use no memo';
+  const { presets = COMMON_PRESETS, owner = 'periodViews', priority = 1, delayMs = 800 } = o;
+  const shops = sp.shopIds.join(',');
+  const key = [shops, sp.period.from, sp.period.to, sp.today, presets.join(',')].join('|');
+  useEffect(() => {
+    if (!model) return;
+    const ids = shops.split(',').map(Number);
+    const tm = sharedThroughMonth(sp.period, sp.today);
+    const todo = presetPeriods(sp, presets).filter((p) => sharedThroughMonth(p, sp.today) === tm && !peekPeriodView(model, ids, p));
+    replaceIdleTasks(
+      owner,
+      todo.map((p) => ({ priority, run: () => void cachedPeriodView(model, ids, p) })),
+      delayMs,
+    );
+    return () => cancelIdleTasks(owner);
+    // `key` covers shops + period + today + presets; `sp` itself is a new object each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, key, owner, priority, delayMs]);
+}
+
+/** S-05 opened: the user is choosing a period → work out the remaining presets too (model only if already built). */
+export function useWarmAllPeriodViews(): void {
+  'use no memo';
+  const sp = useShopAndPeriod();
+  const version = useTablesVersion(ENGINE_TABLES);
+  const model = peekSharedModel(sharedThroughMonth(sp.period, sp.today), version);
+  useWarmPeriodViews(model, sp, { presets: PERIOD_PRESETS, owner: 'periodViewsAll', priority: 0, delayMs: 300 });
 }

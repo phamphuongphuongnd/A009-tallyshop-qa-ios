@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
+import { useLive } from '@/db/useLive';
 import { DataBoundary, ScreenFrame } from '@/features/profit/components/bits';
 import { t } from '@/i18n';
 import { parseId, routes } from '@/routes';
@@ -54,7 +55,6 @@ export default function OrderEditorScreen() {
 }
 
 function OrderEditorScreenBody() {
-  'use no memo';
   const params = useLocalSearchParams<{ id?: string; shopId?: string }>();
   const orderId = parseId(params.id) ?? undefined;
   const shopParam = parseId(params.shopId);
@@ -116,7 +116,7 @@ function OrderEditorScreenBody() {
     const p = parseMoneyInput(s);
     return p.ok ? p.cents : null;
   };
-  const choices = form.listings('');
+  const choices = form.listingChoices;
   const shopColor = toShopColor(form.shop?.color);
 
   const save = () => {
@@ -365,7 +365,12 @@ function ItemCard({
   const e = (f: 'listingId' | 'qty' | 'unitPrice' | 'itemDiscount') => form.errors[`items.${k}.${f}`] ?? null;
   const blur = (f: 'listingId' | 'qty' | 'unitPrice' | 'itemDiscount') => () => form.blur(`items.${k}.${f}`);
   const chosen = choices.find((c) => c.id === item.listingId) ?? null;
-  const variations = item.listingId === null ? [] : form.variations(item.listingId, item.variationId);
+  // Asked again only when the listing / chosen variation (or the variations table) changes, not per keystroke.
+  const variations = useLive(
+    () => (item.listingId === null ? [] : form.variations(item.listingId, item.variationId)),
+    [item.listingId, item.variationId],
+    ['variations'],
+  );
   const money = (s: string) => {
     const p = parseMoneyInput(s);
     return p.ok ? p.cents : null;

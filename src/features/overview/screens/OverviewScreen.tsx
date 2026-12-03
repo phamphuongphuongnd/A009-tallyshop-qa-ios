@@ -33,10 +33,10 @@ import {
 } from '@/ui';
 
 import { DataBoundary, GuideLink, ScreenFrame } from '../../profit/components/bits';
-import { usePeriodViewReady } from '@/state';
+import { usePeriodViewReady, useWarmPeriodViews } from '@/state';
 
 import { AddMenu, FAB_SPACE, FabClear, TabLoading, TabScreenHeader, themeShopColor, useSnackbarAboveFab } from '../../shell';
-import { useListingMeta } from '../../profit/useProfit';
+import { useListingMeta, useWarmListingTable } from '../../profit/useProfit';
 import type { OverviewView, ReminderCard as Reminder, ReminderKind } from '../overview';
 import { useOverview } from '../useOverview';
 
@@ -81,7 +81,9 @@ function Overview() {
 }
 
 function OverviewBody() {
-  const { vm, sp, dismiss } = useOverview();
+  const { vm, sp, model, view, dismiss } = useOverview();
+  useWarmListingTable(model, view, sp);
+  useWarmPeriodViews(model, sp);
   const meta = useListingMeta();
   const { colors } = useTheme();
   useSnackbarAboveFab();

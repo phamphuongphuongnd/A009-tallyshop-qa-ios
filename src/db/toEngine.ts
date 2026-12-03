@@ -44,7 +44,7 @@ type Filter = { ids: number[] | undefined; inShops: (col: SQL) => SQL; throughMo
 
 /**
  * One loader per engine table (exported for the benchmark). Not loaded: free text and ids the engine and its screens
- * never read from the model (order note, Etsy transaction id, listing SKU / Etsy listing id) — screens that need them
+ * never read from the model (order note / source / edited flag, Etsy transaction id, listing SKU / Etsy listing id; each column costs ~2.5 ms per 20,000 rows) — screens that need them
  * read the row through the repositories. Orders are not sorted here: `buildModel` sorts them itself.
  */
 export const ENGINE_LOADERS: { [K in keyof EngineData]: (db: AppDb, f: Filter) => EngineData[K] } = {
@@ -123,7 +123,7 @@ export const ENGINE_LOADERS: { [K in keyof EngineData]: (db: AppDb, f: Filter) =
     raw(
       db,
       sql`SELECT id, shop_id, etsy_order_id, order_date, shipping_cents, shipping_discount_cents, coupon_cents, gift_wrap_cents,
-          sales_tax_cents, offsite, label_cents, label_on_etsy, proc_fee_actual_cents, source, edited_by_user
+          sales_tax_cents, offsite, label_cents, label_on_etsy, proc_fee_actual_cents
           FROM orders WHERE ${f.inShops(sql`shop_id`)}`,
     ).map((r) => ({
       id: num(r[0]),
@@ -139,8 +139,6 @@ export const ENGINE_LOADERS: { [K in keyof EngineData]: (db: AppDb, f: Filter) =
       labelCents: numOrNull(r[10]),
       labelOnEtsy: flag(r[11]),
       procFeeActualCents: numOrNull(r[12]),
-      source: str(r[13]) as 'manual' | 'csv',
-      editedByUser: flag(r[14]),
     })),
 
   orderItems: (db, f) =>

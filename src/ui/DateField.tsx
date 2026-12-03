@@ -1,6 +1,6 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useState, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from '@/i18n';
@@ -39,6 +39,7 @@ interface PickerOptions {
 function useDatePicker({ value, onChange, min, max, allowBeginning, beginningLabel, initial }: PickerOptions) {
   const { colors, dark, radius, size } = useTheme();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const [iosOpen, setIosOpen] = useState(false);
   const [draft, setDraft] = useState<Date>(new Date());
   const start = isoToDate(clampIso(value ?? initial ?? dateToIso(new Date()), min, max));
@@ -83,14 +84,17 @@ function useDatePicker({ value, onChange, min, max, allowBeginning, beginningLab
               borderTopRightRadius: radius.sheet,
               paddingBottom: Math.max(insets.bottom, 12),
               maxWidth: size.contentMax,
+              // B-106: never taller than the screen; the bar stays on top, the calendar scrolls.
+              maxHeight: height - insets.top - 16,
             },
           ]}
         >
           <View style={styles.iosBar}>
-            <TextButton label={t('common:actions.cancel')} tone="muted" onPress={() => setIosOpen(false)} />
+            <TextButton label={t('common:actions.cancel')} tone="muted" maxFontSizeMultiplier={2} onPress={() => setIosOpen(false)} />
             {allowBeginning ? (
               <TextButton
                 label={beginning}
+                maxFontSizeMultiplier={2}
                 onPress={() => {
                   setIosOpen(false);
                   onChange(null);
@@ -99,12 +103,14 @@ function useDatePicker({ value, onChange, min, max, allowBeginning, beginningLab
             ) : null}
             <TextButton
               label={t('common:actions.done')}
+              maxFontSizeMultiplier={2}
               onPress={() => {
                 setIosOpen(false);
                 onChange(dateToIso(draft));
               }}
             />
           </View>
+          <ScrollView bounces={false} style={styles.iosScroll}>
           <DateTimePicker
             value={draft}
             mode="date"
@@ -115,6 +121,7 @@ function useDatePicker({ value, onChange, min, max, allowBeginning, beginningLab
             maximumDate={maxDate}
             onChange={(_, d) => d && setDraft(d)}
           />
+          </ScrollView>
         </View>
       </Modal>
     ) : null;
@@ -379,6 +386,7 @@ export function MonthGrid({
 const styles = StyleSheet.create({
   boxText: { flex: 1, paddingVertical: 12, fontVariant: ['tabular-nums'] },
   iosPanel: { position: 'absolute', left: 0, right: 0, bottom: 0, alignSelf: 'center', width: '100%', paddingHorizontal: 12 },
+  iosScroll: { flexGrow: 0, flexShrink: 1 },
   iosBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' },
   range: { flexDirection: 'row', gap: 10 },
   rangeStacked: { gap: 10 },

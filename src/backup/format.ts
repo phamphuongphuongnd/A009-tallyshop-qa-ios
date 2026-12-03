@@ -138,6 +138,14 @@ export function seal(plain: Uint8Array, k: BackupKey, rng: Rng): Uint8Array {
   return concatBytes(header, sealed);
 }
 
+/** `seal` through the installed AES-GCM (native on the phone, B-17). Same bytes as `seal` for the same nonce. */
+export async function sealAsync(plain: Uint8Array, k: BackupKey, rng: Rng, encrypt: BulkCrypto['encrypt']): Promise<Uint8Array> {
+  const header = writeHeader(k, rng(NONCE_LEN));
+  const nonce = header.subarray(28, 28 + NONCE_LEN);
+  const sealed = await encrypt(k.key, nonce, header, plain);
+  return concatBytes(header, sealed);
+}
+
 /** The password's key for this file; throws 'wrong_password' when it doesn't match the file's key check. */
 export async function keyForFile(file: Uint8Array, password: string): Promise<BackupKey> {
   const h = readHeader(file);

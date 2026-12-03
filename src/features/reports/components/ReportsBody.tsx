@@ -26,7 +26,7 @@ import {
   Txt,
 } from '@/ui';
 
-import { REPORT_FORMATS, listingTable, type ReportFormat, type ReportView } from '../reportView';
+import { REPORT_FORMATS, type ReportFormat, type ReportView } from '../reportView';
 
 export type PeriodKind = 'month' | 'year';
 
@@ -73,7 +73,7 @@ export function ReportsBody(p: ReportsBodyProps) {
   const { colors } = useTheme();
   const v = p.view;
   // B-13: top listings + "Other listings (n)" — never hundreds of rows in the preview.
-  const table = listingTable(v);
+  const table = v.table;
   const shopLeading = p.shopColor ? (
     <View style={[styles.dot, { backgroundColor: colors[p.shopColor] }]} />
   ) : (
@@ -132,8 +132,9 @@ export function ReportsBody(p: ReportsBodyProps) {
       </Card>
 
       <Button label={t('payouts:s21.export')} icon={IconShare} onPress={p.onExport} loading={p.exporting} />
-      <Txt variant="caption" color="inkMuted" align="center" accessibilityLabel={p.fileName}>
-        {p.fileName}
+      {/* Progress while the file is made (PDF year ≈ seconds on an A13): "Creating tallyshop-….pdf…" */}
+      <Txt variant="caption" color="inkMuted" align="center" accessibilityLiveRegion="polite">
+        {p.exporting ? t('payouts:s21.creating', { name: p.fileName }) : p.fileName}
       </Txt>
 
       {v.hasData && v.months ? (

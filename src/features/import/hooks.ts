@@ -13,7 +13,7 @@ import type { AppDb } from '@/db/types';
 import { useLive } from '@/db/useLive';
 import { nowLocalIso, todayIso } from '@/features/orders/format';
 
-import { chooseCsvFile, type CsvFileSource } from './csvFiles';
+import { chooseCsvFile, nextFrame, type CsvFileSource } from './csvFiles';
 import { expoCsvFiles } from './expoCsvFiles';
 import { importFlowReducer, initialImportFlow, nextAfterPreview, type ImportFlowAction, type ImportFlowState } from './importFlow';
 import { buildImportPreview, type MatchChoice } from './importPreview';
@@ -46,9 +46,6 @@ export function startImportSession(o: { shopId: number | null; kind?: CsvKind })
   dispatch({ type: 'init', shopId: o.shopId, kind: o.kind });
 }
 
-/** Two frames: enough for the spinner to show before a synchronous write. */
-const FRAME_MS = 32;
-
 export const importActions = {
   chooseKind: (kind: CsvKind) => dispatch({ type: 'chooseKind', kind }),
   chooseShop: (shopId: number) => dispatch({ type: 'chooseShop', shopId }),
@@ -71,6 +68,7 @@ export const importActions = {
         dispatch({ type: 'fileError', message: r.message });
         return 'error';
       }
+      await nextFrame(); // parse and preview in separate frames: the spinner keeps turning
       dispatch({ type: 'previewReady', preview: buildImportPreview(database, { shopId, fileName: r.fileName, read: r.read }) });
       return 'preview';
     } catch (e) {
@@ -88,7 +86,7 @@ export const importActions = {
     working = true;
     dispatch({ type: 'busy' });
     // The write holds the JS thread (one transaction): let the button draw its spinner first.
-    await new Promise((r) => setTimeout(r, FRAME_MS));
+    await nextFrame();
     if (!state.preview) {
       working = false;
       return false;

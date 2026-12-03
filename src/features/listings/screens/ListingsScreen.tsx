@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { useLocalSearchParams } from 'expo-router';
 import { ArrowDownUp } from 'lucide-react-native';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { t } from '@/i18n';
@@ -30,7 +30,7 @@ import { useAfterFrame, usePeriodViewReady } from '@/state';
 
 import { AddMenu, FAB_SPACE, FabClear, TabLoading, TabScreenHeader, useSnackbarAboveFab } from '../../shell';
 import { LISTING_FILTERS, LISTING_SORTS, type ListingFilter, type ListingRow, type ListingSort } from '../../profit/listingTable';
-import { useListingMeta, useListingTable } from '../../profit/useProfit';
+import { useListingMeta, useListingTable, type ListingMeta } from '../../profit/useProfit';
 import { listingActions } from '../logic/hooks';
 
 const FROM_ROUTE: Record<RouteFilter, ListingFilter> = {
@@ -163,31 +163,7 @@ function ListingsBody() {
           // Rows with and without a photo recycle separately (the thumbnail swaps Image ↔ initial).
           getItemType={(r) => (meta.get(Number(r.listingId))?.photoPath ? 'photo' : 'initial')}
           contentContainerStyle={{ paddingBottom: FAB_SPACE }}
-          renderItem={({ item: r }) => {
-            const m = meta.get(Number(r.listingId));
-            return (
-              <View style={styles.item}>
-                <SwipeRow actionLabel={r.archived ? t('profit:s06.unarchive') : t('profit:s06.archive')} onAction={() => archive(r)} radius={radius.card}>
-                  <ListingCard
-                    name={r.name}
-                    photoUri={m?.photoUri}
-                    shopName={r.shopName ?? ''}
-                    shopColor={m?.shopColor ?? 'shopMoss'}
-                    showShop={sp.isAll}
-                    sold={r.units}
-                    revenueCents={r.revenueCents}
-                    netCents={r.netCents}
-                    marginPct={r.marginPct}
-                    roas={r.roas}
-                    breakEven={r.breakEven}
-                    status={r.status}
-                    onPress={() => router.push(routes.listing(r.listingId))}
-                  />
-                </SwipeRow>
-                {r.needsCost ? <NeedsCostTag /> : null}
-              </View>
-            );
-          }}
+          renderItem={({ item: r }) => <ListingItem r={r} m={meta.get(Number(r.listingId))} showShop={sp.isAll} onArchive={archive} />}
         />
       )}
       <AddMenu sp={sp} />
@@ -210,6 +186,36 @@ function ListingsBody() {
     </View>
   );
 }
+
+/**
+ * One S-06 row. Memoised: a chip / sort / search change re-renders only rows whose data changed (the row objects are
+ * reused across tables, `listingTableFor`).
+ */
+const ListingItem = memo(function ListingItem({ r, m, showShop, onArchive }: { r: ListingRow; m: ListingMeta | undefined; showShop: boolean; onArchive: (r: ListingRow) => void }) {
+  const { radius } = useTheme();
+  return (
+    <View style={styles.item}>
+      <SwipeRow actionLabel={r.archived ? t('profit:s06.unarchive') : t('profit:s06.archive')} onAction={() => onArchive(r)} radius={radius.card}>
+        <ListingCard
+          name={r.name}
+          photoUri={m?.photoUri}
+          shopName={r.shopName ?? ''}
+          shopColor={m?.shopColor ?? 'shopMoss'}
+          showShop={showShop}
+          sold={r.units}
+          revenueCents={r.revenueCents}
+          netCents={r.netCents}
+          marginPct={r.marginPct}
+          roas={r.roas}
+          breakEven={r.breakEven}
+          status={r.status}
+          onPress={() => router.push(routes.listing(r.listingId))}
+        />
+      </SwipeRow>
+      {r.needsCost ? <NeedsCostTag /> : null}
+    </View>
+  );
+});
 
 /** "Needs unit cost" under the card (S-06): profit looks higher until the cost is entered. */
 function NeedsCostTag() {

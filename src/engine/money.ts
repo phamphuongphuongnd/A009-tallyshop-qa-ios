@@ -3,8 +3,17 @@
  * so 188.435 can never become 188.43499… in floating point.
  */
 
+/**
+ * floor(q) for q ≥ 0. `| 0` is exact below 2^31 and much cheaper than Math.floor in some JS sandboxes (Jest);
+ * larger values (> $21M in cents) take Math.floor.
+ */
+function floorPos(q: number): number {
+  return q < 2147483648 ? q | 0 : Math.floor(q);
+}
+
 /** Round a / b to the nearest integer, halves away from zero (b > 0). Exact for |a| < 2^53. */
 export function divRound(a: number, b: number): number {
+  if (a >= 0 && b > 0) return floorPos((2 * a + b) / (2 * b));
   if (b <= 0) throw new RangeError('divRound: divisor must be > 0');
   if (a < 0) return -divRound(-a, b);
   return Math.floor((2 * a + b) / (2 * b));
@@ -12,7 +21,9 @@ export function divRound(a: number, b: number): number {
 
 /** round(amount × bp / 10000): a percentage fee in basis points. */
 export function bpOf(amountCents: number, bp: number): number {
-  return divRound(amountCents * bp, 10000);
+  const x = amountCents * bp;
+  // = divRound(x, 10000), inlined: called several times per order.
+  return x >= 0 ? floorPos((2 * x + 10000) / 20000) : -floorPos((-2 * x + 10000) / 20000);
 }
 
 /** round(amount × num / den): pro-rating (refund ratio, overlapping days). den = 0 → 0. */
@@ -55,7 +66,7 @@ export function allocate(total: number, weights: readonly number[]): number[] {
   for (let i = 0; i < n; i++) {
     const w = weights[i] > 0 ? weights[i] : 0;
     const p = total * w;
-    const base = Math.floor(p / W);
+    const base = floorPos(p / W);
     out[i] = base;
     rem[i] = p - base * W;
     left -= base;
@@ -78,17 +89,26 @@ export function allocate(total: number, weights: readonly number[]): number[] {
 export function allocateMany(totals: readonly number[], weights: readonly number[]): number[][] {
   const n = weights.length;
   const m = totals.length;
-  if (n <= 1) return totals.map((t) => (n === 0 ? [] : [t]));
-  let W = 0;
-  for (let i = 0; i < n; i++) if (weights[i] > 0) W += weights[i];
   const outs: number[][] = new Array(m);
-  const rem = new Array<number>(n);
+  if (n <= 1) {
+    for (let k = 0; k < m; k++) outs[k] = n === 0 ? [] : [totals[k]];
+    return outs;
+  }
+  // Clamp weights once.
+  const w: number[] = new Array(n);
+  let W = 0;
+  for (let i = 0; i < n; i++) {
+    const x = weights[i] > 0 ? weights[i] : 0;
+    w[i] = x;
+    W += x;
+  }
+  const rem: number[] = new Array(n);
   for (let k = 0; k < m; k++) {
     const t = totals[k];
-    const out = new Array<number>(n).fill(0);
+    const out: number[] = new Array(n);
     outs[k] = out;
-    if (t === 0) continue;
-    if (W === 0) {
+    if (t === 0 || W === 0) {
+      for (let i = 0; i < n; i++) out[i] = 0;
       out[0] = t;
       continue;
     }
@@ -96,12 +116,13 @@ export function allocateMany(totals: readonly number[], weights: readonly number
     const total = neg ? -t : t;
     let left = total;
     for (let i = 0; i < n; i++) {
-      const p = weights[i] > 0 ? total * weights[i] : 0;
-      const base = Math.floor(p / W);
+      const p = total * w[i];
+      const base = floorPos(p / W);
       out[i] = base;
       rem[i] = p - base * W;
       left -= base;
     }
+    // Leftover cents (< n): largest remainder first, earlier index on ties.
     while (left > 0) {
       let best = 0;
       for (let i = 1; i < n; i++) if (rem[i] > rem[best]) best = i;

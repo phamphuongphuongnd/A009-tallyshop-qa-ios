@@ -142,7 +142,7 @@ describe('sample shops (product.md §8) — load → read → toEngine', () => {
       ['3406', 610],
       ['8805', 1150],
     ]);
-    expect(data.orders.every((o) => o.labelOnEtsy && o.procFeeActualCents === null && o.source === 'manual')).toBe(true);
+    expect(data.orders.every((o) => o.labelOnEtsy && o.procFeeActualCents === null)).toBe(true);
     expect(byNo('3412')).toMatchObject({ orderDate: '2026-11-18', shippingCents: 499, shippingDiscountCents: 499 });
     expect(byNo('3409').couponCents).toBe(340);
     const refundOf = (n: string) => data.refunds.find((r) => r.orderId === byNo(n).id);

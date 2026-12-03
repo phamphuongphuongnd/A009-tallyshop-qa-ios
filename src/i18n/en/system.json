@@ -137,6 +137,7 @@
     },
     "steps": {
       "deriving": "Preparing encryption…",
+      "unlocking": "Unlocking the backup…",
       "packing": "Packing your data and photos…",
       "encrypting": "Encrypting…",
       "reading": "Reading the backup…",

@@ -6,7 +6,8 @@ import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 
 import { clearBackupCache } from '@/backup/native';
-import { db, markTablesChanged, useLive } from '@/db';
+import { db } from '@/db/client';
+import { markTablesChanged, useLive } from '@/db/useLive';
 import { getSettings, type AppSettings } from '@/db/repos/settings';
 import { fileStore } from '@/files';
 import { lockStore } from '@/lock/controller';

@@ -10,7 +10,7 @@ import { clampIso, dateToIso, isoToDate, rangeOrderError } from '../dates';
 import { formatDate, formatMoney, formatMonth, formatPercent, formatRoas, moneyA11y } from '../format';
 import { atLeastScale, segmentsStacked, stackRows, statColumns } from '../layout';
 import { roasScale } from '../RoasBar';
-import { TAB_LABEL_MIN, tabBarHeight, tabLabelFont } from '../tabLabel';
+import { TAB_LABEL_MIN, TAB_LABEL_SIDE, estimateWidestAtBase, tabBarHeight, tabLabelFont } from '../tabLabel';
 import { waterfallBars } from '../Waterfall';
 
 describe('format (Money.md)', () => {
@@ -147,35 +147,45 @@ describe('dates', () => {
 
 describe('tab labels (B-08, B-30)', () => {
   const LABELS = ['Overview', 'Listings', 'Orders', 'Ads', 'Payouts'];
-  const A13 = 1080 / 2.625; // 411 dp
-  /** The longest label at a measured ~0.59 em per character fits its tab (tab = bar / 5, 2 px padding each side). */
-  const fits = (bar: number, scale: number) => 8 * 0.59 * tabLabelFont(bar, scale, LABELS).fontSize <= bar / 5 - 4;
+  /**
+   * Advance widths at 11 px from node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf (fontTools,
+   * hmtx sum / unitsPerEm × 11): the real font the app draws the labels with.
+   */
+  const INTER_600_AT_11: Record<string, number> = { Overview: 50.85, Listings: 41.56, Orders: 36.6, Ads: 20.91, Payouts: 43.24 };
+  const WIDEST = Math.max(...Object.values(INTER_600_AT_11));
+  /** Room a label really has: tab = window / 5, minus react-navigation's button padding 5 + 5 and our 2 + 2. */
+  const room = (dp: number) => dp / 5 - 14;
+  const drawn = (dp: number, scale: number, widest: number) => (WIDEST * tabLabelFont(dp / 5, scale, widest).fontSize) / 11;
 
-  it('follows the text size up to ×1.3 when there is room', () => {
-    expect(tabLabelFont(A13 - 8, 1, LABELS).fontSize).toBe(11);
-    expect(tabLabelFont(A13 - 8, 0.8, LABELS).fontSize).toBe(11);
-    expect(tabLabelFont(A13 - 8, 2, LABELS).fontSize).toBe(14.3);
+  it('B-30 cause: "Overview" at 11 px is wider than a 320 dp tab leaves', () => {
+    expect(INTER_600_AT_11.Overview).toBeGreaterThan(room(320));
   });
 
-  it('320 dp at 200 %: capped so "Overview" fits instead of "Overvie" (B-30), never below the floor', () => {
-    const f = tabLabelFont(320 - 8, 2, LABELS);
-    expect(f.fontSize).toBeLessThanOrEqual(11);
-    expect(f.fontSize).toBeGreaterThanOrEqual(TAB_LABEL_MIN);
-    for (const [bar, scale] of [
-      [312, 2],
-      [312, 1],
-      [352, 1.3],
-      [A13 - 8, 2],
-      [632, 2],
-    ] as const) {
-      expect(fits(bar, scale)).toBe(true);
+  it('every label fits at 320 / 360 / 411 dp × 100 / 130 / 200 % — measured width or the pre-measure estimate', () => {
+    expect(estimateWidestAtBase(LABELS)).toBeGreaterThanOrEqual(WIDEST);
+    for (const dp of [320, 360, 1080 / 2.625, 600, 800]) {
+      for (const scale of [0.8, 1, 1.3, 2]) {
+        expect(drawn(dp, scale, WIDEST)).toBeLessThanOrEqual(room(dp));
+        expect(drawn(dp, scale, estimateWidestAtBase(LABELS))).toBeLessThanOrEqual(room(dp));
+        expect(tabLabelFont(dp / 5, scale, WIDEST).fontSize).toBeGreaterThanOrEqual(TAB_LABEL_MIN);
+      }
     }
+    expect(TAB_LABEL_SIDE).toBeGreaterThan(14);
+  });
+
+  it('follows the text size up to ×1.3 when there is room, smaller on 320 dp', () => {
+    expect(tabLabelFont(1080 / 2.625 / 5, 1, WIDEST).fontSize).toBe(11);
+    expect(tabLabelFont(1080 / 2.625 / 5, 2, WIDEST).fontSize).toBeGreaterThan(13.5);
+    expect(tabLabelFont(600 / 5, 2, WIDEST).fontSize).toBe(14.3);
+    const small = tabLabelFont(320 / 5, 1, WIDEST).fontSize;
+    expect(small).toBeLessThan(11);
+    expect(small).toBeGreaterThanOrEqual(10);
   });
 
   it('the bar grows with the label line', () => {
-    expect(tabBarHeight(tabLabelFont(A13 - 8, 1, LABELS).lineHeight, 62)).toBe(62);
-    expect(tabBarHeight(19, 62)).toBe(67);
-    expect(tabBarHeight(12, 62)).toBe(62);
+    expect(tabBarHeight(tabLabelFont(1080 / 2.625 / 5, 1, WIDEST).lineHeight, 62)).toBe(62);
+    expect(tabBarHeight(18, 62)).toBe(66);
+    expect(tabBarHeight(13, 62)).toBe(62);
   });
 });
 

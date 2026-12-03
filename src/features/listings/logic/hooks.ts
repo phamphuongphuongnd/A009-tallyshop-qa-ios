@@ -4,14 +4,15 @@
  * validate → `plan(...)`; `needsCostChoice` → "Apply the new cost to: (•) Orders from today (○) All orders" →
  * `save(..., costApply)` → `recalculated > 0` → toast "Recalculated 7 orders.".
  */
-import { db, useLive } from '@/db';
+import { db } from '@/db/client';
+import { useLive } from '@/db/useLive';
 import { getListing } from '@/db/repos/listings';
 import { getShop } from '@/db/repos/shops';
 import type { UnitCost } from '@/db/types';
 import { files, fileStore } from '@/files';
 
 import { todayIso } from '../../shops/logic/common';
-import { listingFormOf, newListingForm, validateListingForm, type ListingForm } from './listingForm';
+import { costSnapshotOf, listingFormOf, newListingForm, validateListingForm, type CostSnapshot, type ListingForm } from './listingForm';
 import {
   archiveListingAction,
   deleteListingAction,
@@ -59,6 +60,24 @@ export function useListingInitialForm(shopId: number, id?: number): { form: List
   );
 }
 
+/**
+ * The listing's cost fields as the database has them now (S-08 watches it: when S-09 saves a row while the editor is
+ * open, untouched cost fields follow — B-32). JSON key changes only when a cost changes.
+ */
+export function useListingCostSnapshot(id: number | undefined): CostSnapshot | undefined {
+  'use no memo';
+  const today = todayIso();
+  return useLive(
+    () => {
+      if (id === undefined) return undefined;
+      const l = getListing(db, id);
+      return l ? costSnapshotOf(listingFormOf(db, l, today)) : undefined;
+    },
+    [id, today],
+    ['unit_costs', 'variations', 'listings'],
+  );
+}
+
 /** S-08 "Delete" state: enabled only without orders, else "Archive instead — this listing has 7 orders.". */
 export function useListingDeleteInfo(id: number) {
   'use no memo';
@@ -73,10 +92,11 @@ export function useUnitCostRows(listingId: number) {
 
 export const listingActions = {
   validate: (shopId: number, f: ListingForm, id?: number) => validateListingForm(db, f, { shopId, id }),
-  plan: (id: number, f: ListingForm) => planListingSave(db, id, f, todayIso()),
+  /** `baseline` = the form when opened / last re-based (B-32: a cost counts as changed only if its field was edited). */
+  plan: (id: number, f: ListingForm, baseline?: ListingForm) => planListingSave(db, id, f, todayIso(), baseline),
   /** New (`id` undefined) or edit; photo applied after the rows. */
-  save: (shopId: number, f: ListingForm, o: { id?: number; costApply?: CostApply } = {}) =>
-    saveListingWithPhoto(db, files, f, { shopId, id: o.id, costApply: o.costApply, today: todayIso() }),
+  save: (shopId: number, f: ListingForm, o: { id?: number; costApply?: CostApply; baseline?: ListingForm } = {}) =>
+    saveListingWithPhoto(db, files, f, { shopId, id: o.id, costApply: o.costApply, baseline: o.baseline, today: todayIso() }),
   archive: (id: number) => archiveListingAction(db, id),
   undoArchive: (id: number) => undoArchiveListing(db, id),
   unarchive: (id: number) => undoArchiveListing(db, id),

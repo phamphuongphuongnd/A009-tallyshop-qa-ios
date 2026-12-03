@@ -1,5 +1,6 @@
 /** S-19 / S-19a hooks: months list (live) + actions. Rules: ./overheadService.ts (tested there). */
-import { db, useLive } from '@/db';
+import { db } from '@/db/client';
+import { useLive } from '@/db/useLive';
 import { listOverheads } from '@/db/repos/entries';
 import type { Overhead } from '@/db/types';
 

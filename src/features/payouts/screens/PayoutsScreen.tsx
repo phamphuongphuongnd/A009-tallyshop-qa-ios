@@ -12,6 +12,7 @@ import { AddMenu, FAB_SPACE, TabScreenHeader, themeShopColor, useSnackbarAboveFa
 import { t } from '@/i18n';
 import { routes } from '@/routes';
 import { router } from '@/services/router';
+import { notifyInteraction } from '@/state';
 import { useTheme } from '@/theme';
 import { Content, Footer, showSnackbar } from '@/ui';
 
@@ -78,7 +79,14 @@ export default function PayoutsScreen() {
   // Snackbar (deposit Undo) above the tab bar AND the FAB (B-05).
   useSnackbarAboveFab();
   return (
-    <SafeAreaView id="S-17" edges={['top']} style={[styles.root, { backgroundColor: colors.bg }]}>
+    <SafeAreaView
+      id="S-17"
+      edges={['top']}
+      style={[styles.root, { backgroundColor: colors.bg }]}
+      // Work done ahead (2C idle queue) waits while the user touches / scrolls, and 1 s after (as ScreenFrame does).
+      onTouchStart={notifyInteraction}
+      onTouchEnd={notifyInteraction}
+    >
       <View style={styles.root}>
         <ReadErrorBoundary>
           <PayoutsContent />

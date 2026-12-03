@@ -70,6 +70,57 @@ public class TallyshopCryptoModule: Module {
       }
       return out
     }
+
+    // Making a backup (same reason): AES-GCM seal, raw DEFLATE, zip CRC-32, photo SHA-256. JS self-checks each.
+    AsyncFunction("aesGcmEncrypt") { (key: Data, nonce: Data, aad: Data, data: Data) throws -> Data in
+      guard key.count == 32 else {
+        throw Exception(name: "BadArgs", description: "bad key length")
+      }
+      let box = try AES.GCM.seal(data, using: SymmetricKey(data: key), nonce: AES.GCM.Nonce(data: nonce), authenticating: aad)
+      var out = Data(box.ciphertext)
+      out.append(box.tag)
+      return out
+    }
+
+    AsyncFunction("deflateRaw") { (data: Data, level: Int) throws -> Data in
+      // Compression's COMPRESSION_ZLIB writes raw DEFLATE (its own fixed level; `level` is ignored here).
+      if data.isEmpty { return Data([0x03, 0x00]) } // empty final block
+      let capacity = data.count + data.count / 8 + 1024
+      var out = Data(count: capacity)
+      let written = out.withUnsafeMutableBytes { (dst: UnsafeMutableRawBufferPointer) -> Int in
+        data.withUnsafeBytes { (src: UnsafeRawBufferPointer) -> Int in
+          guard let d = dst.bindMemory(to: UInt8.self).baseAddress,
+                let s = src.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+          return compression_encode_buffer(d, capacity, s, data.count, nil, COMPRESSION_ZLIB)
+        }
+      }
+      guard written > 0 else {
+        throw Exception(name: "DeflateFailed", description: "compression_encode_buffer returned 0")
+      }
+      return out.prefix(written)
+    }
+
+    AsyncFunction("crc32") { (data: Data) -> Double in
+      return Double(Self.crc32(data))
+    }
+
+    AsyncFunction("sha256") { (data: Data) -> Data in
+      return Data(SHA256.hash(data: data))
+    }
+  }
+
+  private static let crcTable: [UInt32] = (0..<256).map { i -> UInt32 in
+    var c = UInt32(i)
+    for _ in 0..<8 { c = (c & 1) != 0 ? (0xEDB88320 ^ (c >> 1)) : (c >> 1) }
+    return c
+  }
+
+  private static func crc32(_ data: Data) -> UInt32 {
+    var c: UInt32 = 0xFFFFFFFF
+    data.withUnsafeBytes { (buf: UnsafeRawBufferPointer) in
+      for b in buf { c = crcTable[Int((c ^ UInt32(b)) & 0xFF)] ^ (c >> 8) }
+    }
+    return c ^ 0xFFFFFFFF
   }
 
   private static func bytes(_ hex: String) -> [UInt8]? {

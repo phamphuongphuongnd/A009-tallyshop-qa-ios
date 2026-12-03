@@ -13,7 +13,7 @@ import { t } from '@/i18n';
 import { themeShopColor } from '@/features/shell';
 import { exportIO } from '@/pdf';
 import { router } from '@/services/router';
-import { useShopAndPeriod } from '@/state';
+import { notifyInteraction, useShopAndPeriod } from '@/state';
 import { useTheme } from '@/theme';
 import { Content, Footer, NavBar, showSnackbar } from '@/ui';
 
@@ -110,7 +110,14 @@ function ReportsContent() {
 export default function ReportsScreen() {
   const { colors } = useTheme();
   return (
-    <SafeAreaView id="S-21" edges={['top', 'bottom']} style={[styles.root, { backgroundColor: colors.bg }]}>
+    <SafeAreaView
+      id="S-21"
+      edges={['top', 'bottom']}
+      style={[styles.root, { backgroundColor: colors.bg }]}
+      // Work done ahead (2C idle queue) waits while the user touches / scrolls, and 1 s after (as ScreenFrame does).
+      onTouchStart={notifyInteraction}
+      onTouchEnd={notifyInteraction}
+    >
       <NavBar title={t('payouts:s21.title')} onBack={() => router.back()} />
       <ReadErrorBoundary>
         <ReportsContent />

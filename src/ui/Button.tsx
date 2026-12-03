@@ -32,6 +32,8 @@ export interface ButtonProps extends Pick<AccessibilityProps, 'accessibilityLabe
   disabled?: boolean;
   loading?: boolean;
   state?: ButtonState;
+  /** Stop the label growing past this text scale (dialogs: 2 — B-106). */
+  maxFontSizeMultiplier?: number;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }
@@ -76,6 +78,7 @@ export function Button({
   disabled,
   loading,
   state,
+  maxFontSizeMultiplier,
   accessibilityLabel,
   accessibilityHint,
   testID,
@@ -135,7 +138,10 @@ export function Button({
                 {/* Loading keeps the label's width (invisible) with the spinner on top. */}
                 <View style={[styles.content, isLoading && styles.hidden]}>
                   {Icon ? <Icon color={v.fg} size={20} strokeWidth={2} /> : null}
-                  <Txt style={[sm ? font(600, 14, 18) : font(600, 16, 20), { color: v.fg, textAlign: 'center', flexShrink: 1 }]}>
+                  <Txt
+                    maxFontSizeMultiplier={maxFontSizeMultiplier}
+                    style={[sm ? font(600, 14, 18) : font(600, 16, 20), { color: v.fg, textAlign: 'center', flexShrink: 1 }]}
+                  >
                     {label}
                   </Txt>
                 </View>
@@ -214,11 +220,13 @@ export function TextButton({
   tone = 'primary',
   size = 'md',
   disabled,
+  maxFontSizeMultiplier,
   accessibilityLabel,
   testID,
 }: {
   label: string;
   onPress?: () => void;
+  maxFontSizeMultiplier?: number;
   tone?: 'primary' | 'muted' | 'loss';
   /** sm = 14 semibold (section "See all" link). */
   size?: 'md' | 'sm';
@@ -238,7 +246,9 @@ export function TextButton({
       testID={testID}
       style={({ pressed }) => [styles.text, { opacity: disabled ? 0.4 : pressed ? 0.6 : 1 }]}
     >
-      <Txt style={[size === 'sm' ? font(600, 14, 20) : font(600, 16, 20), { color }]}>{label}</Txt>
+      <Txt maxFontSizeMultiplier={maxFontSizeMultiplier} style={[size === 'sm' ? font(600, 14, 20) : font(600, 16, 20), { color }]}>
+        {label}
+      </Txt>
     </Pressable>
   );
 }

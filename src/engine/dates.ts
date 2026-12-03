@@ -13,6 +13,19 @@ function fromUtcMs(ms: number): IsoDate {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+const dayCache = new Map<string, number>();
+
+/** Days since 1970-01-01 for an ISO date, cached per string (dates repeat a lot: 365 a year). */
+export function dayNumber(d: IsoDate): number {
+  let n = dayCache.get(d);
+  if (n === undefined) {
+    n = Math.round(toUtcMs(d) / DAY_MS);
+    if (dayCache.size > 50_000) dayCache.clear();
+    dayCache.set(d, n);
+  }
+  return n;
+}
+
 export function isIsoDate(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
   const ms = Date.UTC(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));
@@ -25,7 +38,7 @@ export function addDays(d: IsoDate, n: number): IsoDate {
 
 /** Days in [from, to], both ends included; 0 when to < from. */
 export function daysInclusive(from: IsoDate, to: IsoDate): number {
-  const n = Math.round((toUtcMs(to) - toUtcMs(from)) / DAY_MS) + 1;
+  const n = dayNumber(to) - dayNumber(from) + 1;
   return n > 0 ? n : 0;
 }
 

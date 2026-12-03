@@ -4,6 +4,7 @@ import { act } from 'react';
 
 import { createListing, getListing, listListings, listUnitCosts, listVariations, unitCostOn } from '@/db/repos/listings';
 import { createOrder } from '@/db/repos/orders';
+import { addCostRow } from '@/features/listings/logic/unitCostService';
 import { createShop, updateShop } from '@/db/repos/shops';
 import { updateSettings } from '@/db/repos/settings';
 import { loadSampleShops } from '@/sample';
@@ -116,6 +117,23 @@ describe.each(['light', 'dark'] as const)('S-08 Listing editor — %s', (scheme)
     press(byText(r, 'Save'));
     await settle();
     expect(getListing(db, csv.id)).toMatchObject({ needsCost: false, defaultLabelCents: 450 });
+  });
+
+  it('B-32: S-09 adds a cost while the editor is open → field follows, Save keeps the history (no question)', async () => {
+    const { listingId } = shopWithListing(3);
+    mockNav.params = { id: String(listingId) };
+    const r = render(<ListingEditorScreen />, scheme);
+    expect(input(r, 'Unit cost').props.value).toBe('11.50');
+    addCostRow(db, listingId, { from: '2026-11-02', costCents: 900, variationId: null });
+    flush();
+    expect(input(r, 'Unit cost').props.value).toBe('9.00');
+    press(byText(r, 'Save'));
+    await settle();
+    expect(text(r)).not.toContain('This listing already has');
+    expect(listUnitCosts(db, listingId).map((c) => [c.effectiveFrom, c.costCents])).toEqual([
+      [null, 1150],
+      ['2026-11-02', 900],
+    ]);
   });
 
   it('an added but empty variation is dropped when its sheet closes', () => {

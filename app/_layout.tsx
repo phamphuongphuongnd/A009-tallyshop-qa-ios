@@ -1,22 +1,17 @@
 import '@/i18n';
 
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  useFonts,
-} from '@expo-google-fonts/inter';
+import { useFonts, type FontSource } from 'expo-font';
 import { Stack } from 'expo-router';
 import { DarkTheme, DefaultTheme, ThemeProvider as NavThemeProvider } from 'expo-router/react-navigation';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, type ReactNode } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SystemGates } from '@/features/onboarding/screens/SystemGates';
 import { RouterBridge } from '@/services/router';
+import { hideSplash, SPLASH_FALLBACK_MS } from '@/services/splash';
 import { useTheme } from '@/theme';
 import { AppThemeProvider } from '@/theme/preference';
 import { SnackbarHost } from '@/ui';
@@ -24,8 +19,17 @@ import { SnackbarHost } from '@/ui';
 SplashScreen.preventAutoHideAsync();
 
 // Android has Inter linked into the APK at build time (expo-font plugin in app.json) → nothing to load there.
-const RUNTIME_FONTS =
-  Platform.OS === 'android' ? {} : { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold };
+// Startup: one module per weight, never the package index (it registers all 18 Inter files as bundle assets, ~6 MB),
+// and the iOS branch is folded away from the Android bundle.
+const RUNTIME_FONTS: Record<string, FontSource> =
+  Platform.OS === 'android'
+    ? {}
+    : {
+        Inter_400Regular: require('@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf'),
+        Inter_500Medium: require('@expo-google-fonts/inter/500Medium/Inter_500Medium.ttf'),
+        Inter_600SemiBold: require('@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf'),
+        Inter_700Bold: require('@expo-google-fonts/inter/700Bold/Inter_700Bold.ttf'),
+      };
 
 /** Sheets (product.md §5): S-03, S-05, S-09, S-18, S-19a. S-02 edit and S-13 refund open full screen (long forms + keyboard, B-48). */
 const SHEET = { presentation: 'formSheet', sheetAllowedDetents: 'fitToContents' } as const;
@@ -47,8 +51,11 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(RUNTIME_FONTS);
   const fontsReady = Platform.OS === 'android' || fontsLoaded || !!fontError;
 
+  // Splash hides on the first real frame (RootStack onLayout below); this timer is only the safety net.
   useEffect(() => {
-    if (fontsReady) SplashScreen.hideAsync();
+    if (!fontsReady) return;
+    const id = setTimeout(hideSplash, SPLASH_FALLBACK_MS);
+    return () => clearTimeout(id);
   }, [fontsReady]);
 
   if (!fontsReady) return null;
@@ -83,9 +90,11 @@ function NavigationTheme({ children }: { children: ReactNode }) {
   return <NavThemeProvider value={value}>{children}</NavThemeProvider>;
 }
 
+/** Mounted by SystemGates once the database is ready; its first layout = the first real frame → splash hides. */
 function RootStack() {
   const { colors } = useTheme();
   return (
+    <View style={{ flex: 1 }} onLayout={hideSplash}>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="onboarding/index" options={{ gestureEnabled: false }} />
@@ -101,5 +110,6 @@ function RootStack() {
             <Stack.Screen name="dev/gallery" />
             <Stack.Screen name="+not-found" />
           </Stack>
+    </View>
   );
 }

@@ -34,7 +34,9 @@ export interface SheetRoom {
 /** Height budget of a bottom sheet in a full-screen Modal of `windowHeight`, `overlap` px of it under the keyboard. */
 export function sheetRoom(windowHeight: number, overlap: number, insets: { top: number; bottom: number }): SheetRoom {
   if (overlap <= 0) {
-    return { keyboardSpace: 0, maxHeight: Math.round(windowHeight * 0.92), paddingBottom: Math.max(insets.bottom, 8) + 20, compact: false };
+    // B-106: never above the status bar / notch (SE at AX3: 92 % of the window still reached under it).
+    const maxHeight = Math.min(Math.round(windowHeight * 0.92), windowHeight - insets.top - 16);
+    return { keyboardSpace: 0, maxHeight, paddingBottom: Math.max(insets.bottom, 8) + 20, compact: maxHeight < SHEET_COMPACT_ROOM };
   }
   const room = Math.max(0, windowHeight - overlap - insets.top - 8);
   return { keyboardSpace: overlap, maxHeight: room, paddingBottom: 12, compact: room < SHEET_COMPACT_ROOM };

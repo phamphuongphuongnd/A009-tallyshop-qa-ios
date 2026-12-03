@@ -100,11 +100,27 @@ export function matchesSearch(r: ListingRow, query: string): boolean {
   return q === '' || norm(r.name).includes(q);
 }
 
-const byName = (a: ListingRow, b: ListingRow) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
+/**
+ * B-12: ONE collator. `a.localeCompare(b, 'en', { sensitivity: 'base' })` builds a new collator on every call on Hermes,
+ * and the sort below used it as the tie-break of every comparison (300 listings → thousands of calls, most of S-06's
+ * first-open JS on the device). Same order: names compared case- and accent-insensitively.
+ */
+const collator = new Intl.Collator('en', { sensitivity: 'base' });
+
+/** Rank of each row's name (equal names share a rank): n log n collator calls once, then the sorts compare integers. */
+function nameRanks(rows: readonly ListingRow[]): Int32Array {
+  const order = rows.map((_, i) => i).sort((a, b) => collator.compare(rows[a].name, rows[b].name));
+  const rank = new Int32Array(rows.length);
+  order.forEach((idx, k) => {
+    const prev = k > 0 ? order[k - 1] : -1;
+    rank[idx] = prev >= 0 && collator.compare(rows[prev].name, rows[idx].name) === 0 ? rank[prev] : k;
+  });
+  return rank;
+}
 /** null last whatever the direction. */
 const desc = (x: number | null, y: number | null) => (x === null ? (y === null ? 0 : 1) : y === null ? -1 : y - x);
 
-function compare(sort: ListingSort, a: ListingRow, b: ListingRow): number {
+function compare(sort: ListingSort, a: ListingRow, b: ListingRow, byName: () => number): number {
   switch (sort) {
     case 'netAsc':
       return a.netCents - b.netCents;
@@ -117,18 +133,19 @@ function compare(sort: ListingSort, a: ListingRow, b: ListingRow): number {
     case 'roas':
       return desc(a.roas, b.roas);
     case 'name':
-      return byName(a, b);
+      return byName();
   }
 }
 
 /** Sorted copy: listings with sales by `sort` (ties by name, then listing order), then "No sales" ones by name. */
 export function sortListingRows(rows: readonly ListingRow[], sort: ListingSort): ListingRow[] {
+  const rank = nameRanks(rows);
   return rows
-    .map((r, i) => ({ r, i }))
+    .map((r, i) => ({ r, i, n: rank[i] }))
     .sort((x, y) => {
       if (x.r.noSales !== y.r.noSales) return x.r.noSales ? 1 : -1;
-      const c = x.r.noSales ? 0 : compare(sort, x.r, y.r);
-      return c || byName(x.r, y.r) || x.i - y.i;
+      const c = x.r.noSales ? 0 : compare(sort, x.r, y.r, () => x.n - y.n);
+      return c || x.n - y.n || x.i - y.i;
     })
     .map((x) => x.r);
 }
@@ -142,6 +159,19 @@ export interface ListingTableOptions {
   shops?: readonly ShopMeta[];
   /** Listings with a unit cost of their own (engine `unitCosts`, variation null); omitted = assume all have one. */
   costedIds?: ReadonlySet<Id>;
+  /** Rows already built for these listings (`listingRows`): a chip / sort / search change reuses the same objects. */
+  allRows?: readonly ListingRow[];
+}
+
+/** Every listing of the view as a row (before filter / search / sort). */
+export function listingRows(listings: readonly ListingPeriodResult[], opts: Pick<ListingTableOptions, 'showShop' | 'shops' | 'costedIds'> = {}): ListingRow[] {
+  const shops = shopNameMap(opts.shops ?? []);
+  return listings
+    .filter((l) => l.listing !== undefined)
+    .map((l) => {
+      const s = opts.showShop ? shops.get(l.shopId) : undefined;
+      return listingRow(l, s?.name ?? null, s?.color ?? null, opts.costedIds ? opts.costedIds.has(l.listingId) : true);
+    });
 }
 
 export interface ListingTable {
@@ -160,13 +190,7 @@ export function buildListingTable(listings: readonly ListingPeriodResult[], peri
   const filter = opts.filter ?? 'all';
   const sort = opts.sort ?? DEFAULT_LISTING_SORT;
   const query = opts.query ?? '';
-  const shops = shopNameMap(opts.shops ?? []);
-  const all = listings
-    .filter((l) => l.listing !== undefined)
-    .map((l) => {
-      const s = opts.showShop ? shops.get(l.shopId) : undefined;
-      return listingRow(l, s?.name ?? null, s?.color ?? null, opts.costedIds ? opts.costedIds.has(l.listingId) : true);
-    });
+  const all = opts.allRows ?? listingRows(listings, opts);
   const searched = all.filter((r) => matchesSearch(r, query));
   const counts = Object.fromEntries(LISTING_FILTERS.map((f) => [f, searched.filter((r) => matchesFilter(r, f)).length])) as Record<ListingFilter, number>;
   const rows = sortListingRows(

@@ -142,6 +142,7 @@ describe('B-13 two connections on one WAL file (as on the phone)', () => {
     // Like a process kill: the connection disappears with the transaction open (rows already written to the WAL).
     const killing: typeof raw = {
       exec: (sql) => raw.exec(sql),
+      all: (sql) => raw.all(sql),
       prepare(sql) {
         if (++prepared === 4) restoreConn.close();
         return raw.prepare(sql);

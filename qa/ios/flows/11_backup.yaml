@@ -31,8 +31,12 @@ name: 11_backup
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: ${LANE}_11c_share_sheet
+# The share sheet has no Close button: dismiss it by tapping the area above it (iPad: popover dismiss region).
 - tapOn:
-    text: "Close"
+    text: "dismiss popup"
+    optional: true
+- tapOn:
+    point: "50%,12%"
     optional: true
 - extendedWaitUntil:
     visible: "Did you save the backup?"

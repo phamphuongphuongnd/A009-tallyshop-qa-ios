@@ -54,15 +54,21 @@ function changedVariationCosts(loaded: ListingForm, f: ListingForm): Draft[] {
 
 const listingCostChanged = (loaded: ListingForm, f: ListingForm) => loaded.unitCostCents !== f.unitCostCents || loaded.costFrom !== f.costFrom;
 
-/** Before Save on an edit: does the cost change need the "Apply the new cost to" question? */
-export function planListingSave(db: AppDb, id: number, f: ListingForm, today: string): ListingSavePlan {
+/**
+ * Before Save on an edit: does the cost change need the "Apply the new cost to" question? A cost counts as changed only
+ * when the seller changed the FIELD: `baseline` = the form's values when it was opened (or last re-based after S-09
+ * saved), never the database's current cost — S-09 may have added a dated row meanwhile (B-32). Without `baseline`
+ * the database is the baseline (fresh form).
+ */
+export function planListingSave(db: AppDb, id: number, f: ListingForm, today: string, baseline?: ListingForm): ListingSavePlan {
   const listing = getListing(db, id);
   if (!listing) return { needsCostChoice: false, orders: 0 };
   const loaded = listingFormOf(db, listing, today);
+  const base = baseline ?? loaded;
   const orders = countListingOrders(db, id);
   // A listing without a cost yet (CSV "Needs unit cost"): the first cost covers every order, nothing to ask.
   const firstCost = loaded.unitCostCents === null;
-  const costChange = (!firstCost && f.unitCostCents !== null && loaded.unitCostCents !== f.unitCostCents) || changedVariationCosts(loaded, f).length > 0;
+  const costChange = (!firstCost && f.unitCostCents !== null && base.unitCostCents !== f.unitCostCents) || changedVariationCosts(base, f).length > 0;
   return { needsCostChoice: orders > 0 && costChange, orders };
 }
 
@@ -90,7 +96,8 @@ function applyCost(tx: AppDb, o: { listingId: number; variationId: number | null
   else setUnitCost(tx, { listingId, variationId, costCents, from: o.apply === 'fromToday' ? o.today : o.apply.from });
 }
 
-function saveVariations(tx: AppDb, listingId: number, loaded: ListingForm, f: ListingForm, apply: CostApply | null, today: string) {
+/** `loaded` = the database now (which variations exist), `base` = the form when opened (which costs the seller changed). */
+function saveVariations(tx: AppDb, listingId: number, loaded: ListingForm, base: ListingForm, f: ListingForm, apply: CostApply | null, today: string) {
   const keep = new Set(f.variations.map((v) => v.id).filter((id): id is number => id !== null));
   for (const v of loaded.variations) if (v.id !== null && !keep.has(v.id)) deleteVariation(tx, v.id);
   f.variations.forEach((v, sort) => {
@@ -100,7 +107,7 @@ function saveVariations(tx: AppDb, listingId: number, loaded: ListingForm, f: Li
       if (v.hidden) updateVariation(tx, created.id, { hidden: true });
       return;
     }
-    const before = loaded.variations.find((x) => x.id === v.id);
+    const before = base.variations.find((x) => x.id === v.id) ?? loaded.variations.find((x) => x.id === v.id);
     updateVariation(tx, v.id, { name, hidden: v.hidden, sort });
     if (!before || before.unitCostCents === v.unitCostCents) return;
     if (v.unitCostCents === null) clearVariationCost(tx, v.id);
@@ -112,7 +119,11 @@ function saveVariations(tx: AppDb, listingId: number, loaded: ListingForm, f: Li
  * S-08 Save. New listing: listing + cost (from "Cost applies from") + variations. Edit: one transaction; a cost change
  * on a listing with orders needs `costApply` (else `costApplyRequired`, ask first with planListingSave).
  */
-export function saveListing(db: AppDb, f: ListingForm, o: { shopId: number; id?: number; today: string; costApply?: CostApply }): Result<SaveListingResult> {
+export function saveListing(
+  db: AppDb,
+  f: ListingForm,
+  o: { shopId: number; id?: number; today: string; costApply?: CostApply; baseline?: ListingForm },
+): Result<SaveListingResult> {
   const errors = validateListingForm(db, f, { shopId: o.shopId, id: o.id });
   if (hasErrors(errors)) return fail(errors);
   try {
@@ -134,19 +145,21 @@ export function saveListing(db: AppDb, f: ListingForm, o: { shopId: number; id?:
     const id = o.id;
     const cur = getListing(db, id);
     if (!cur) return fail({ form: { code: 'notFound' } });
-    const plan = planListingSave(db, id, f, o.today);
+    const plan = planListingSave(db, id, f, o.today, o.baseline);
     if (plan.needsCostChoice && !o.costApply) return fail({ costApply: { code: 'costApplyRequired', params: { count: plan.orders } } });
     const loaded = listingFormOf(db, cur, o.today);
+    const base = o.baseline ?? loaded;
     const apply: CostApply | null = plan.orders > 0 ? (o.costApply ?? 'fromToday') : null;
     const { recalculated } = db.transaction((tx) =>
       withCostRecalc(tx, id, () => {
         updateListing(tx, id, fields(f));
         // With orders, "Apply the new cost to" replaces "Cost applies from": only a new amount counts.
-        if (f.unitCostCents !== null && (apply ? loaded.unitCostCents !== f.unitCostCents : listingCostChanged(loaded, f))) {
+        // Only a field the seller changed is written — never the whole history from stale form values (B-32).
+        if (f.unitCostCents !== null && (apply ? base.unitCostCents !== f.unitCostCents : listingCostChanged(base, f))) {
           const how = loaded.unitCostCents === null ? 'allOrders' : (apply ?? { from: f.costFrom });
           applyCost(tx, { listingId: id, variationId: null, cost: f.unitCostCents, apply: how, today: o.today });
         }
-        saveVariations(tx, id, loaded, f, apply, o.today);
+        saveVariations(tx, id, loaded, base, f, apply, o.today);
       }),
     );
     return ok({ listing: getListing(db, id)!, recalculated });
@@ -184,7 +197,7 @@ export async function saveListingWithPhoto(
   db: AppDb,
   files: PhotoFiles,
   f: ListingForm,
-  o: { shopId: number; id?: number; today: string; costApply?: CostApply },
+  o: { shopId: number; id?: number; today: string; costApply?: CostApply; baseline?: ListingForm },
 ): Promise<Result<SaveListingResult & { photoFailed: boolean }>> {
   const r = saveListing(db, f, o);
   if (!r.ok) return r;

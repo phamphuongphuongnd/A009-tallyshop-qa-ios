@@ -27,13 +27,15 @@ const tableOf = (name: string): SQLiteTable => {
 /** The few raw SQLite calls the writer needs (expo-sqlite on the phone, better-sqlite3 in Jest). */
 export interface RawSqlite {
   exec(sql: string): void;
+  /** Every row as an object keyed by SQL column name (driver values). */
+  all(sql: string): Record<string, unknown>[];
   prepare(sql: string): { run(params: unknown[]): void; finalize(): void };
   /** Only for a connection opened just for the restore. */
   close?(): void;
 }
 
-type ExpoLike = { execSync(sql: string): void; prepareSync(sql: string): { executeSync(params: unknown[]): unknown; finalizeSync(): void }; closeSync?(): void };
-type BetterLike = { exec(sql: string): unknown; prepare(sql: string): { run(...params: unknown[]): unknown } };
+type ExpoLike = { execSync(sql: string): void; getAllSync(sql: string): unknown[]; prepareSync(sql: string): { executeSync(params: unknown[]): unknown; finalizeSync(): void }; closeSync?(): void };
+type BetterLike = { exec(sql: string): unknown; prepare(sql: string): { run(...params: unknown[]): unknown; all(): unknown[] } };
 
 /** Wraps an expo-sqlite / better-sqlite3 connection. */
 export function rawSqlite(client: unknown, own = false): RawSqlite {
@@ -42,6 +44,7 @@ export function rawSqlite(client: unknown, own = false): RawSqlite {
     const e = client as ExpoLike;
     return {
       exec: (sql) => e.execSync(sql),
+      all: (sql) => e.getAllSync(sql) as Record<string, unknown>[],
       prepare(sql) {
         const st = e.prepareSync(sql);
         return { run: (p) => void st.executeSync(p), finalize: () => st.finalizeSync() };
@@ -53,6 +56,7 @@ export function rawSqlite(client: unknown, own = false): RawSqlite {
     const b = client as BetterLike;
     return {
       exec: (sql) => void b.exec(sql),
+      all: (sql) => b.prepare(sql).all() as Record<string, unknown>[],
       prepare(sql) {
         const st = b.prepare(sql);
         return { run: (p) => void st.run(...p), finalize: () => undefined };
@@ -99,6 +103,31 @@ function insertSql(table: SQLiteTable, cols: ColumnPlan[], rows: number): string
 }
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/**
+ * Every table as drizzle's `dumpAll` returns it (same keys, same order, same JS values via each column's
+ * mapFromDriverValue), read with one plain SELECT per table — making a backup (B-17: drizzle's per-row mapping of 17k
+ * rows was ~0.65 s without a JIT on a PC).
+ */
+export function fastDumpAll(raw: RawSqlite): DataDump {
+  const out = {} as Record<string, unknown[]>;
+  for (const name of TABLE_NAMES) {
+    const cols = columnsOf(tableOf(name));
+    const rows = raw.all(`SELECT ${cols.map((c) => q(c.col.name)).join(',')} FROM ${q(name)}`);
+    const mapped = new Array(rows.length);
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const o: Record<string, unknown> = {};
+      for (const { key, col } of cols) {
+        const v = r[col.name];
+        o[key] = v === null || v === undefined ? null : col.mapFromDriverValue(v);
+      }
+      mapped[i] = o;
+    }
+    out[name] = mapped;
+  }
+  return out as unknown as DataDump;
+}
 
 /** Total rows the writer will insert (progress denominator). */
 export const dumpRowCount = (dump: DataDump) => TABLE_NAMES.reduce((n, t) => n + (dump[t]?.length ?? 0), 0);

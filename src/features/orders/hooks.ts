@@ -3,7 +3,7 @@
  * shared state (`@/state`, 2C); the pure functions still take shop ids / period as parameters. Every DB read is a
  * `useLive` query or the shared model, so a write anywhere refreshes the numbers.
  */
-import { useReducer, useState } from 'react';
+import { useCallback, useReducer, useState } from 'react';
 
 import { db } from '@/db/client';
 import { getShop } from '@/db/repos/shops';
@@ -13,6 +13,7 @@ import { memoForModel, useEngineModel, useShopAndPeriod } from '@/state';
 
 import { deleteOrderWithUndo, getOrderDetail, removeRefundWithUndo } from './orderDetail';
 import {
+  cleanOrderNumber,
   hasErrors,
   isOrderFormDirty,
   newOrderForm,
@@ -58,6 +59,11 @@ export function useOrdersList(o: { periodLabel: string; initialFilter?: OrderFil
   };
 }
 
+function sameErrors(a: OrderFormErrors, b: OrderFormErrors): boolean {
+  const ka = Object.keys(a) as OrderFieldKey[];
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+}
+
 /** S-12: detail + actions. `detail` undefined = the order is gone ("This order was deleted."). */
 export function useOrderDetail(orderId: number) {
   'use no memo';
@@ -100,19 +106,40 @@ export function useOrderForm(o: { orderId?: number; shopId?: number | null } = {
   const shop = useLive(() => (values.shopId === null ? undefined : getShop(db, values.shopId)), [values.shopId], ['shops']);
   const { model } = useEngineModel('all');
 
+  // Perf (typing in S-11): the DB is asked again only when the shop, order number or items change — not per keystroke.
+  const number = cleanOrderNumber(values.etsyOrderId);
+  const duplicateOf = useLive(
+    () => (values.shopId !== null && /^\d+$/.test(number) ? findDuplicateOrder(db, values.shopId, number, o.orderId) : undefined),
+    [values.shopId, number, o.orderId],
+    ['orders'],
+  );
+  const keepIds = values.items.map((i) => i.listingId).filter((x): x is number => x !== null);
+  const allChoices = useLive(
+    () => (values.shopId === null ? [] : listingChoices(db, values.shopId, { keepIds })),
+    [values.shopId, keepIds.join(',')],
+    ['listings'],
+  );
+
   const check = validateOrderForm(values, {
     today,
     orderId: o.orderId,
-    findDuplicate: (shopId, num, exceptId) => findDuplicateOrder(db, shopId, num, exceptId),
+    findDuplicate: (shopId, num, exceptId) =>
+      shopId === values.shopId && num === number && exceptId === o.orderId ? duplicateOf : findDuplicateOrder(db, shopId, num, exceptId),
   });
   const all = { ...check.errors, ...saveErrors };
-  const errors: OrderFormErrors = submitted ? all : Object.fromEntries(Object.entries(all).filter(([k]) => touched.has(k)));
+  const fresh: OrderFormErrors = submitted ? all : Object.fromEntries(Object.entries(all).filter(([k]) => touched.has(k)));
+  // Same object while the messages are the same: fields that only read `errors` don't re-render on every keystroke.
+  // (State adjusted during render — React re-renders at once, before anything is drawn.)
+  const [errors, setErrors] = useState(fresh);
+  if (!sameErrors(errors, fresh)) setErrors(fresh);
 
-  // A change clears the error a failed save left (the rules above re-check every render).
-  const update: typeof dispatch = (a) => {
-    setSaveErrors({});
+  // A change clears the error a failed save left (the rules above re-check every render). Stable: the form's fields
+  // keep the same handlers from one keystroke to the next.
+  const update = useCallback<typeof dispatch>((a) => {
+    setSaveErrors((e) => (Object.keys(e).length === 0 ? e : {}));
     dispatch(a);
-  };
+  }, []);
+  const blur = useCallback((field: OrderFieldKey) => setTouched((s) => (s.has(field) ? s : new Set(s).add(field))), []);
 
   return {
     values,
@@ -130,9 +157,10 @@ export function useOrderForm(o: { orderId?: number; shopId?: number | null } = {
     summary: orderFormSummary(model, values, init.summary, check.errors),
     dirty: isOrderFormDirty(values, init.values),
     /** Leaving a field shows its error (§5.0 "Kiểm lỗi khi rời ô và khi Save"). */
-    blur: (field: OrderFieldKey) => setTouched((s) => new Set(s).add(field)),
-    listings: (query?: string) =>
-      values.shopId === null ? [] : listingChoices(db, values.shopId, { query, keepIds: values.items.map((i) => i.listingId).filter((x): x is number => x !== null) }),
+    blur,
+    /** The shop's listings for the item cards (cached); `listings(query)` asks the DB for the picker's search. */
+    listingChoices: allChoices,
+    listings: (query?: string) => (!query ? allChoices : values.shopId === null ? [] : listingChoices(db, values.shopId, { query, keepIds })),
     variations: (listingId: number, keepId?: number | null) => variationChoices(db, listingId, keepId),
     /** "Save order" → { ok, orderId } or the errors + first field to scroll to. */
     save: () => {

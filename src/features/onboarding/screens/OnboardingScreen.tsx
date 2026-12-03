@@ -78,33 +78,45 @@ export default function OnboardingScreen() {
             <Txt variant="body" color="inkMuted" maxFontSizeMultiplier={ONBOARDING_BODY_MAX_SCALE}>
               {onboardingPageText(p).subtitle}
             </Txt>
+            {p === 2 && layout.actionsInScroll ? (
+              <View style={styles.actionsInScroll}>
+                <LastPageActions flow={flow} />
+              </View>
+            ) : null}
           </ScrollView>
         ))}
       </ScrollView>
       <View style={[styles.bottom, { width: pageWidth }]}>
         <Dots page={flow.page} />
         {flow.last ? (
-          <>
-            <Button block label={t('system:s01.setUp')} onPress={() => router.replace(flow.setUpShop())} disabled={flow.busy} />
-            <Button
-              variant="text"
-              block
-              label={flow.busy ? t('system:s01.loading') : t('system:s01.explore')}
-              loading={flow.busy}
-              onPress={() => {
-                const next = flow.exploreSamples();
-                if (next) router.replace(next);
-              }}
-            />
-            <Txt variant="caption" color="inkMuted" align="center" maxFontSizeMultiplier={ONBOARDING_BODY_MAX_SCALE}>
-              {t('common:notAffiliated')}
-            </Txt>
-          </>
+          layout.actionsInScroll ? null : <LastPageActions flow={flow} />
         ) : (
           <Button block label={t('system:s01.next')} onPress={() => flow.dispatch({ type: 'next' })} />
         )}
       </View>
     </SafeAreaView>
+  );
+}
+
+/** Page 3: "Set up my shop" · "Explore with sample shops" · "Not affiliated with Etsy, Inc.". */
+function LastPageActions({ flow }: { flow: ReturnType<typeof useOnboardingFlow> }) {
+  return (
+    <>
+      <Button block label={t('system:s01.setUp')} onPress={() => router.replace(flow.setUpShop())} disabled={flow.busy} />
+      <Button
+        variant="text"
+        block
+        label={flow.busy ? t('system:s01.loading') : t('system:s01.explore')}
+        loading={flow.busy}
+        onPress={() => {
+          const next = flow.exploreSamples();
+          if (next) router.replace(next);
+        }}
+      />
+      <Txt variant="caption" color="inkMuted" align="center" maxFontSizeMultiplier={ONBOARDING_BODY_MAX_SCALE}>
+        {t('common:notAffiliated')}
+      </Txt>
+    </>
   );
 }
 
@@ -211,6 +223,7 @@ const styles = StyleSheet.create({
   page: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 16, gap: 12 },
   stage: { borderRadius: 24, padding: 20, marginBottom: 20, minHeight: 240, justifyContent: 'center' },
   stageCompact: { padding: 14, marginBottom: 4, minHeight: 0 },
+  actionsInScroll: { gap: 10, marginTop: 12 },
   bottom: { paddingHorizontal: 24, paddingBottom: 16, gap: 10 },
   dots: { flexDirection: 'row', gap: 6, marginBottom: 6, minHeight: 12, alignItems: 'center' },
   dot: { width: 8, height: 8, borderRadius: 4 },

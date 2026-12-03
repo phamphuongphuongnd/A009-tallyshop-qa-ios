@@ -25,6 +25,11 @@ export function csvField(v: CsvCell | CsvNumber): string {
 
 export const BOM = '\uFEFF';
 
+/** Records already joined with commas → the file (BOM, CRLF between and after records). */
+export function csvLines(lines: readonly string[]): string {
+  return BOM + lines.join('\r\n') + '\r\n';
+}
+
 export function toCsv(rows: readonly (readonly (CsvCell | CsvNumber)[])[]): string {
-  return BOM + rows.map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
+  return csvLines(rows.map((r) => r.map(csvField).join(',')));
 }

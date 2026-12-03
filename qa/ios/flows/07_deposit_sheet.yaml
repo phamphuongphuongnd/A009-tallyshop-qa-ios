@@ -13,6 +13,13 @@ name: 07_deposit_sheet
       - tapOn: "Willow & Wick.*"
       - waitForAnimationToEnd:
           timeout: 3000
+# iPad: the link was once swallowed (app stayed on Overview): open it a second time if the sheet didn't show.
+- runFlow:
+    when:
+      notVisible: "Amount"
+    commands:
+      - openLink: tallyshop://payouts/deposits/new
+      - runFlow: common/open_link_confirm.yaml
 - extendedWaitUntil:
     visible: "Amount"
     timeout: 15000

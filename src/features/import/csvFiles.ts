@@ -42,6 +42,11 @@ export function fileErrorMessage(f: CsvReadFailure): string {
   }
 }
 
+/** Resolves after the next frame is drawn (rAF = committed, then a macrotask = painted). */
+export function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
+
 /** Reads CSV text as the chosen kind (S-14a card). */
 export function readCsvText(kind: CsvKind, text: string): { ok: true; read: CsvRead } | { ok: false; message: string } {
   const r = kind === 'orderItems' ? readEtsyCsv('orderItems', text) : kind === 'orders' ? readEtsyCsv('orders', text) : readEtsyCsv('deposits', text);
@@ -65,6 +70,7 @@ export async function chooseCsvFile(source: CsvFileSource, kind: CsvKind): Promi
     return { status: 'error', message: t('orders:s14a.errors.cantOpen') };
   }
   if (text.length > MAX_FILE_BYTES) return { status: 'error', message: t('orders:s14a.errors.tooBig') };
+  await nextFrame(); // the spinner gets a frame between reading the file and parsing it
   const r = readCsvText(kind, text);
   return r.ok ? { status: 'ok', fileName: file.name, read: r.read } : { status: 'error', message: r.message };
 }

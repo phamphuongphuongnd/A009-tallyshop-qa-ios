@@ -29,8 +29,12 @@ name: 09_report_pdf
     timeout: 8000
 - takeScreenshot: ${LANE}_09c_share_sheet
 - assertVisible: ".*tallyshop-willow-wick-2026.*|.*PDF Document.*|Save to Files|Copy"
+# The share sheet has no Close button: dismiss it by tapping the area above it (iPad: popover dismiss region).
 - tapOn:
-    text: "Close"
+    text: "dismiss popup"
+    optional: true
+- tapOn:
+    point: "50%,12%"
     optional: true
 - waitForAnimationToEnd:
     timeout: 3000

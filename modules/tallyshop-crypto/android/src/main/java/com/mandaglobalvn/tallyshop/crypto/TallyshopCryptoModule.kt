@@ -2,12 +2,14 @@ package com.mandaglobalvn.tallyshop.crypto
 
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import java.util.zip.CRC32
+import java.util.zip.Deflater
 import java.util.zip.Inflater
 import javax.crypto.Cipher
 import javax.crypto.Mac
-import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -15,10 +17,9 @@ import javax.crypto.spec.SecretKeySpec
  * BYTES: PBEKeySpec takes a char[] whose encoding into bytes has differed between Android versions, and the key must
  * match what @noble/hashes derives in JS (old files, other phones). AsyncFunction runs off the JS thread.
  *
- * B-17 (A13 release: opening a backup ~7 s): 310 000 rounds of Mac.doFinal cost one JNI round trip + a new array each.
- * A plain-ASCII password (each char = its byte in every encoding, so PBEKeySpec cannot change the bytes) goes to the
- * platform's PBKDF2WithHmacSHA256 in one call; anything else (or a platform that refuses) runs the loop, which now
- * reuses its buffer. JS checks both paths against known vectors before use (kdf.ts SELF_CHECK_VECTORS).
+ * B-17: 310 000 rounds of Mac.doFinal cost a JNI round trip each (~1.9 s on the emulator, 85 % of opening a backup).
+ * FastPbkdf2 does the rounds in plain Kotlin once it matches the loop in this process; JS still checks the answers
+ * against known vectors before use (kdf.ts SELF_CHECK_VECTORS).
  */
 class TallyshopCryptoModule : Module() {
   override fun definition() = ModuleDefinition {
@@ -30,6 +31,11 @@ class TallyshopCryptoModule : Module() {
       toHex(pbkdf2(fromHex(passwordHex), fromHex(saltHex), iterations, keyLength))
     }
 
+    // B-17 perf trace: which PBKDF2 this process picked and the 20k-round timings it was picked on.
+    AsyncFunction("pbkdf2Info") { ->
+      kdfChoice.toString()
+    }
+
     // B-17: opening a backup — AES-GCM and inflate were the slow part in JS (no JIT). JS self-checks both before use.
     AsyncFunction("aesGcmDecrypt") { key: ByteArray, nonce: ByteArray, aad: ByteArray, data: ByteArray ->
       aesGcmDecrypt(key, nonce, aad, data)
@@ -38,30 +44,63 @@ class TallyshopCryptoModule : Module() {
     AsyncFunction("inflateRaw") { data: ByteArray, size: Int ->
       inflateRaw(data, size)
     }
+
+    // Making a backup (same reason): AES-GCM seal, raw DEFLATE, zip CRC-32, photo SHA-256. JS self-checks each.
+    AsyncFunction("aesGcmEncrypt") { key: ByteArray, nonce: ByteArray, aad: ByteArray, data: ByteArray ->
+      aesGcmEncrypt(key, nonce, aad, data)
+    }
+
+    AsyncFunction("deflateRaw") { data: ByteArray, level: Int ->
+      deflateRaw(data, level)
+    }
+
+    AsyncFunction("crc32") { data: ByteArray ->
+      val c = CRC32()
+      c.update(data)
+      c.value.toDouble()
+    }
+
+    AsyncFunction("sha256") { data: ByteArray ->
+      MessageDigest.getInstance("SHA-256").digest(data)
+    }
   }
 
   companion object {
     private const val H_LEN = 32
 
-    fun pbkdf2(password: ByteArray, salt: ByteArray, iterations: Int, keyLength: Int): ByteArray {
-      platformPbkdf2(password, salt, iterations, keyLength)?.let { return it }
-      return pbkdf2Loop(password, salt, iterations, keyLength)
+    fun pbkdf2(password: ByteArray, salt: ByteArray, iterations: Int, keyLength: Int): ByteArray =
+      if (kdfChoice.useFast) FastPbkdf2.derive(password, salt, iterations, keyLength) else pbkdf2Loop(password, salt, iterations, keyLength)
+
+    /** Which PBKDF2 this process uses and why (for the JS perf trace). */
+    class KdfChoice(val useFast: Boolean, val fastMs: Double, val loopMs: Double, val equal: Boolean) {
+      override fun toString() = "use=${if (useFast) "fast" else "loop"} equal=$equal fast8k=${"%.1f".format(fastMs)}ms loop8k=${"%.1f".format(loopMs)}ms"
     }
 
-    /** One platform call when every password byte is 1..127 (ASCII, no NUL); null = not taken, use the loop. */
-    private fun platformPbkdf2(password: ByteArray, salt: ByteArray, iterations: Int, keyLength: Int): ByteArray? {
-      if (password.isEmpty() || salt.isEmpty()) return null
-      for (b in password) if (b <= 0) return null
-      val chars = CharArray(password.size) { i -> password[i].toInt().toChar() }
-      val spec = PBEKeySpec(chars, salt, iterations, keyLength * 8)
-      return try {
-        val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-        if (key != null && key.size == keyLength) key else null
+    /**
+     * Picked once per process (B-17): FastPbkdf2 (pure Kotlin, two SHA-256 compressions a round) must equal the Mac loop
+     * on a long password (hashed key), a non-ASCII one and two output blocks; then both are timed for 8 000 rounds on
+     * THIS phone and the faster is used (the Mac loop pays a JNI call per round, FastPbkdf2 runs SHA-256 in ART code).
+     */
+    val kdfChoice: KdfChoice by lazy {
+      try {
+        val cases = listOf(
+          Triple("tallyshop-kdf-self-check".toByteArray(), "0123456789abcdef".toByteArray(), 1000),
+          Triple("pässwörd 日本".toByteArray(Charsets.UTF_8), "salt-ü".toByteArray(Charsets.UTF_8), 3),
+          Triple(ByteArray(80) { (it * 7).toByte() }, ByteArray(16) { it.toByte() }, 17),
+        )
+        val equal = cases.all { (p, s, n) -> FastPbkdf2.derive(p, s, n, 64).contentEquals(pbkdf2Loop(p, s, n, 64)) }
+        if (!equal) return@lazy KdfChoice(false, 0.0, 0.0, false)
+        val p = "speed-check".toByteArray()
+        val s = ByteArray(16) { it.toByte() }
+        var t = System.nanoTime()
+        FastPbkdf2.derive(p, s, 8_000, 32)
+        val fastMs = (System.nanoTime() - t) / 1e6
+        t = System.nanoTime()
+        pbkdf2Loop(p, s, 8_000, 32)
+        val loopMs = (System.nanoTime() - t) / 1e6
+        KdfChoice(fastMs < loopMs, fastMs, loopMs, true)
       } catch (e: Exception) {
-        null
-      } finally {
-        spec.clearPassword()
-        chars.fill(0.toChar())
+        KdfChoice(false, 0.0, 0.0, false)
       }
     }
 
@@ -95,6 +134,33 @@ class TallyshopCryptoModule : Module() {
       cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
       cipher.updateAAD(aad)
       return cipher.doFinal(data)
+    }
+
+    /** Ciphertext + 16-byte tag (as @noble/ciphers gcm writes it). */
+    fun aesGcmEncrypt(key: ByteArray, nonce: ByteArray, aad: ByteArray, data: ByteArray): ByteArray {
+      require(key.size == 32) { "key must be 32 bytes" }
+      val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+      cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+      cipher.updateAAD(aad)
+      return cipher.doFinal(data)
+    }
+
+    /** Raw DEFLATE (zip method 8, no zlib header). */
+    fun deflateRaw(data: ByteArray, level: Int): ByteArray {
+      val deflater = Deflater(level.coerceIn(0, 9), true)
+      try {
+        deflater.setInput(data)
+        deflater.finish()
+        val out = ByteArrayOutputStream(maxOf(64, data.size / 4))
+        val buf = ByteArray(64 * 1024)
+        while (!deflater.finished()) {
+          val n = deflater.deflate(buf)
+          if (n > 0) out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+      } finally {
+        deflater.end()
+      }
     }
 
     /** Raw DEFLATE (zip method 8) to exactly `size` bytes; anything else throws. */

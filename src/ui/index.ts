@@ -15,7 +15,15 @@ export { Waterfall, waterfallBars, type WaterfallBar, type WaterfallStep } from 
 export { RoasBar, roasScale } from './RoasBar';
 export { AppHeader, NavBar, type HeaderShop } from './AppHeader';
 export { TABS, TabBarPreview, TabIcon, TabLabel, useTabBarOptions } from './TabBar';
-export { TAB_LABEL_MAX_SCALE, TAB_LABEL_MIN, tabBarHeight, tabLabelFont, type TabLabelFont } from './tabLabel';
+export {
+  TAB_LABEL_MAX_SCALE,
+  TAB_LABEL_MIN,
+  TAB_LABEL_SIDE,
+  estimateWidestAtBase,
+  tabBarHeight,
+  tabLabelFont,
+  type TabLabelFont,
+} from './tabLabel';
 export {
   FieldShell,
   MoneyField,

@@ -9,14 +9,25 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { t } from '@/i18n';
 import { routes } from '@/routes';
 import { router } from '@/services/router';
+import { notifyInteraction } from '@/state/idleQueue';
 import { font, useTheme } from '@/theme';
 import { Content, ErrorCard, IconChevronDown, TOUCH_MIN, TextButton, Txt } from '@/ui';
 
-/** Screen background + top inset (tabs draw their own bar below). `id` = screen code ("S-04"), the root's testID. */
+/**
+ * Screen background + top inset (tabs draw their own bar below). `id` = screen code ("S-04"), the root's testID.
+ * Touches pause the idle queue (`notifyInteraction`, perf round 3b).
+ */
 export function ScreenFrame({ id, children, bottom }: { id: string; children: ReactNode; bottom?: boolean }) {
   const { colors } = useTheme();
   return (
-    <SafeAreaView testID={id} edges={bottom ? ['top', 'bottom'] : ['top']} style={[styles.flex, { backgroundColor: colors.bg }]}>
+    <SafeAreaView
+      testID={id}
+      edges={bottom ? ['top', 'bottom'] : ['top']}
+      style={[styles.flex, { backgroundColor: colors.bg }]}
+      // Work done ahead (idle queue) waits while the user touches / scrolls, and 1 s after.
+      onTouchStart={notifyInteraction}
+      onTouchEnd={notifyInteraction}
+    >
       {children}
     </SafeAreaView>
   );

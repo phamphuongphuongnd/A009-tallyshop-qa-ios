@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from '@/i18n';
 import { router } from '@/services/router';
+import { notifyInteraction, useWarmAllPeriodViews } from '@/state';
 import { Button, DateRangeField, IconCheck, ListGroup, ListRow, SheetSurface, Txt } from '@/ui';
 import { useTheme } from '@/theme';
 
@@ -15,6 +16,8 @@ import { usePeriodPicker } from '../usePeriodPicker';
  */
 export default function PeriodPickerScreen() {
   const p = usePeriodPicker();
+  // The user is choosing a period: work out the presets not done ahead yet (idle queue, paused while touching).
+  useWarmAllPeriodViews();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const custom = p.rows[p.rows.length - 1];
@@ -85,7 +88,11 @@ export default function PeriodPickerScreen() {
 
 /** Root of a sheet route; `id` = screen code ("S-05"), its testID. */
 function SheetRoot({ id, children }: { id: string; children: ReactNode }) {
-  return <View testID={id}>{children}</View>;
+  return (
+    <View testID={id} onTouchStart={notifyInteraction} onTouchEnd={notifyInteraction}>
+      {children}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({

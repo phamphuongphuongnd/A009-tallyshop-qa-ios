@@ -48,11 +48,21 @@ export function onboardingReducer(page: OnboardingPage, a: OnboardingAction): On
 export const ONBOARDING_TITLE_MAX_SCALE = 1.5;
 export const ONBOARDING_BODY_MAX_SCALE = 2;
 
-export function onboardingLayout(fontScale: number, pageHeight: number): { illustration: 'full' | 'compact' | 'none' } {
+export interface OnboardingLayout {
+  illustration: 'full' | 'compact' | 'none';
+  /**
+   * Page 3's "Set up my shop" / "Explore with sample shops" / "Not affiliated" scroll with the page, under the title and
+   * text, instead of a fixed bottom block (B-105: at AX3 on an iPhone SE that block filled the screen and pushed the
+   * title and text out, even out of the accessibility tree). Only the dots stay fixed.
+   */
+  actionsInScroll: boolean;
+}
+
+export function onboardingLayout(fontScale: number, pageHeight: number): OnboardingLayout {
   // iOS AX3 ≈ 2.35× and up: no room. Android's largest (200 %) keeps it, compact (the CSV row must stay readable).
-  if (fontScale > 2.05) return { illustration: 'none' };
-  if (fontScale >= 1.6 || (pageHeight > 0 && pageHeight < 520)) return { illustration: 'compact' };
-  return { illustration: 'full' };
+  if (fontScale > 2.05) return { illustration: 'none', actionsInScroll: true };
+  if (fontScale >= 1.6 || (pageHeight > 0 && pageHeight < 520)) return { illustration: 'compact', actionsInScroll: false };
+  return { illustration: 'full', actionsInScroll: false };
 }
 
 const PAGE_KEYS = ['p1', 'p2', 'p3'] as const;

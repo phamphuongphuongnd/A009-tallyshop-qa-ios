@@ -3,7 +3,8 @@
  * database. Rules live in ./shopService.ts and ./switcher.ts (tested there). Every hook that queries through a
  * closure opts out of React Compiler (fact react-compiler-use-no-memo).
  */
-import { db, useLive } from '@/db';
+import { db } from '@/db/client';
+import { useLive } from '@/db/useLive';
 import { getShop, listShops } from '@/db/repos/shops';
 import { fileStore } from '@/files';
 import { useEngineModel } from '@/state';

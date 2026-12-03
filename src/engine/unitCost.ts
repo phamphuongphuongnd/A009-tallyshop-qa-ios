@@ -4,6 +4,8 @@ import type { Id, IsoDate, UnitCost } from './types';
 export interface UnitCostLookup {
   /** Cost of one unit on `date`; a Variation without a cost of its own uses the Listing cost. */
   costOf(listingId: Id, variationId: Id | null, date: IsoDate): { costCents: number; missing: boolean };
+  /** Same lookup without an object per call: NaN when no cost applies. */
+  costCentsOf(listingId: Id, variationId: Id | null, date: IsoDate): number;
 }
 
 function latestOn(rows: readonly UnitCost[] | undefined, date: IsoDate): UnitCost | undefined {
@@ -29,13 +31,18 @@ export function buildUnitCostLookup(unitCosts: readonly UnitCost[]): UnitCostLoo
     if (arr) arr.push(u);
     else byVar.set(u.variationId, [u]);
   }
+  const costCentsOf = (listingId: Id, variationId: Id | null, date: IsoDate): number => {
+    const byVar = byListing.get(listingId);
+    if (!byVar) return NaN;
+    const own = variationId === null ? undefined : latestOn(byVar.get(variationId), date);
+    const row = own ?? latestOn(byVar.get(null), date);
+    return row ? row.costCents : NaN;
+  };
   return {
+    costCentsOf,
     costOf(listingId, variationId, date) {
-      const byVar = byListing.get(listingId);
-      if (!byVar) return { costCents: 0, missing: true };
-      const own = variationId === null ? undefined : latestOn(byVar.get(variationId), date);
-      const row = own ?? latestOn(byVar.get(null), date);
-      return row ? { costCents: row.costCents, missing: false } : { costCents: 0, missing: true };
+      const c = costCentsOf(listingId, variationId, date);
+      return c === c ? { costCents: c, missing: false } : { costCents: 0, missing: true };
     },
   };
 }

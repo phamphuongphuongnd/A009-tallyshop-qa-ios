@@ -9,6 +9,9 @@ import { pbkdf2Async } from '@noble/hashes/pbkdf2.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 
+import { TallyshopCrypto } from '../../modules/tallyshop-crypto';
+import { lastPath, nowMs } from './trace';
+
 export interface NativePbkdf2 {
   pbkdf2Sha256(passwordHex: string, saltHex: string, iterations: number, keyLength: number): Promise<string>;
 }
@@ -65,25 +68,48 @@ async function nativeMatches(native: NativePbkdf2): Promise<boolean> {
  */
 export function makePbkdf2(native: NativePbkdf2 | null | undefined): Pbkdf2 & { usesNative: () => Promise<boolean> } {
   let checked: Promise<boolean> | null = null;
-  const usesNative = () => (checked ??= native ? nativeMatches(native) : Promise.resolve(false));
+  const usesNative = () =>
+    (checked ??= native
+      ? (async () => {
+          const t = nowMs();
+          const ok = await nativeMatches(native);
+          lastPath.kdfCheckMs = nowMs() - t;
+          lastPath.kdfNativeOk = ok;
+          return ok;
+        })()
+      : Promise.resolve(false));
   const derive: Pbkdf2 = async (password, salt, iterations, keyLength) => {
     if (native && (await usesNative())) {
       try {
         const hex = await native.pbkdf2Sha256(bytesToHex(password), bytesToHex(salt), iterations, keyLength);
         const key = hexToBytes(hex.toLowerCase());
-        if (key.length === keyLength) return key;
+        if (key.length === keyLength) {
+          lastPath.kdf = 'native';
+          return key;
+        }
       } catch {
         // fall through to JS
       }
-    }
+      lastPath.kdf = 'native-failed-js';
+    } else lastPath.kdf = 'js';
     return jsPbkdf2(password, salt, iterations, keyLength);
   };
   return Object.assign(derive, { usesNative });
 }
 
-let current: Pbkdf2 = jsPbkdf2;
+type ActivePbkdf2 = Pbkdf2 & { usesNative?: () => Promise<boolean> };
 
-/** The phone binds the native module at start (./index.ts); Jest and web keep the JS one. */
+let current: ActivePbkdf2 | null = null;
+
+/**
+ * The PBKDF2 in use: made on first use from the native module (null in Jest / web / old builds → JS), so nothing
+ * crypto-related runs while the app starts (cold start) and the App lock PIN gets the native one too.
+ */
+export function activePbkdf2(): ActivePbkdf2 {
+  return (current ??= makePbkdf2(TallyshopCrypto));
+}
+
+/** Tests: a given implementation. */
 export function installPbkdf2(impl: Pbkdf2): void {
   current = impl;
 }
@@ -94,5 +120,5 @@ export function resetPbkdf2(): void {
 }
 
 export function pbkdf2Sha256(password: Uint8Array, salt: Uint8Array, iterations: number, keyLength: number): Promise<Uint8Array> {
-  return current(password, salt, iterations, keyLength);
+  return activePbkdf2()(password, salt, iterations, keyLength);
 }

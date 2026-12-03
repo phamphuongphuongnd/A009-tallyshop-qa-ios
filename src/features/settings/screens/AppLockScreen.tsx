@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
-import { LOCK_AFTER_OPTIONS, lockAfterLabel, lockSwitchLabel, useAppLockSettings, validateNewPin } from '@/lock';
+import { LOCK_AFTER_OPTIONS, lockAfterLabel, lockSwitchLabel, validateNewPin } from '@/lock';
+import { useAppLockSettings } from '@/lock/settings';
 import { useTheme } from '@/theme';
 import { Button, ListGroup, ListRow, Overline, Sheet, Switch, TextField, Txt, haptics } from '@/ui';
 

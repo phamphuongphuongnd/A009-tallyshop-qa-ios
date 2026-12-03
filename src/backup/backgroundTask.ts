@@ -14,9 +14,9 @@ import * as TaskManager from 'expo-task-manager';
 import { AppState } from 'react-native';
 
 import { ensureMigrated } from '@/db/migrate';
-import { refreshReminders } from '@/notifications';
+import { refreshReminders } from '@/notifications/startup';
 
-import { backupActions } from './index';
+import { getBackupActions } from './index';
 import { runWhenActive } from './whenActive';
 
 export const BACKUP_TASK = 'tallyshop-weekly';
@@ -27,7 +27,7 @@ if (!TaskManager.isTaskDefined(BACKUP_TASK)) {
   TaskManager.defineTask(BACKUP_TASK, async () => {
     try {
       await ensureMigrated();
-      await backupActions.runAutoIfDue();
+      await getBackupActions().runAutoIfDue();
       await refreshReminders();
       return BackgroundTask.BackgroundTaskResult.Success;
     } catch {
@@ -38,7 +38,7 @@ if (!TaskManager.isTaskDefined(BACKUP_TASK)) {
 
 let stopWhenActive: (() => void) | null = null;
 function runWhenActiveOnce() {
-  stopWhenActive ??= runWhenActive(() => backupActions.runAutoIfDue(), AppState);
+  stopWhenActive ??= runWhenActive(() => getBackupActions().runAutoIfDue(), AppState);
 }
 
 /** Registers the periodic task once (the OS keeps it across restarts), and the run-on-return fallback. */

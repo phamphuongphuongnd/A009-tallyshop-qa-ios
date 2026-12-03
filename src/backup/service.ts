@@ -3,17 +3,18 @@
  * Native parts (files, picker, share sheet, folder) come in through `AppFileIO` / native.ts so Jest runs all of it.
  * Never logs data or file contents.
  */
-import { TABLE_NAMES, countDump, dumpAll, type DataDump } from '@/db/repos/data';
+import { TABLE_NAMES, countDump, type DataDump } from '@/db/repos/data';
 import { getSettings, updateSettings } from '@/db/repos/settings';
 import { settings as settingsTable } from '@/db/schema';
 import type { AppDb } from '@/db/types';
 import { FILE_ROOTS } from '@/files/paths';
 
 import { bulkCrypto } from './bulkCrypto';
-import { bulkReplaceAllData, rawOf, type RawSqlite } from './bulkRestore';
+import { bulkReplaceAllData, dumpRowCount, fastDumpAll, rawOf, type RawSqlite } from './bulkRestore';
 import { DEVICE_KEYS, deviceRows, getDeviceValue, isDeviceRow, setDeviceValue } from './deviceStore';
-import { BackupError, keyForFile, keyFromJson, keyToJson, newBackupKey, openAsync, seal, type BackupKey, type Rng } from './format';
-import { pack, unpackAsync, type Manifest } from './pack';
+import { BackupError, keyForFile, keyFromJson, keyToJson, newBackupKey, openAsync, sealAsync, type BackupKey, type Rng } from './format';
+import { packAsync, unpackAsync, type Manifest, type UnpackTiming } from './pack';
+import { lastPath, nowMs, trace } from './trace';
 
 /** The app's own files (relative to the document directory). */
 export interface AppFileIO {
@@ -46,7 +47,7 @@ export interface BackupDeps {
   openRestoreDb?: () => RawSqlite;
 }
 
-export type BackupStep = 'deriving' | 'packing' | 'encrypting' | 'reading' | 'checking' | 'restoring';
+export type BackupStep = 'deriving' | 'unlocking' | 'packing' | 'encrypting' | 'reading' | 'checking' | 'restoring';
 export type OnStep = (step: BackupStep) => void;
 
 /** Restore writes here first, so a failure never leaves half the old files and half the new. */
@@ -101,7 +102,8 @@ export interface MadeBackup {
 
 /** The data part of a backup: every row except this phone's own settings. */
 export function backupDump(db: AppDb): DataDump {
-  const dump = dumpAll(db);
+  // One plain SELECT per table, same result as 1C dumpAll (bulkRestore.test) — B-17.
+  const dump = fastDumpAll(rawOf(db));
   return { ...dump, settings: dump.settings.filter((r) => !isDeviceRow(r.key)) };
 }
 
@@ -118,13 +120,35 @@ export async function buildBackup(deps: BackupDeps, onStep?: OnStep): Promise<Ma
   const key = storedBackupKey(deps.db);
   if (!key) throw new BackupError('no_password');
   const at = deps.now?.() ?? new Date();
+  const t0 = nowMs();
+  lastPath.write = 'js'; // trace label: a native wrapper records otherwise
   onStep?.('packing');
+  await uiTick();
+  const crypto = bulkCrypto();
   const dump = backupDump(deps.db);
+  const tDump = nowMs();
   const files = await readAppFiles(deps.io);
+  const tFiles = nowMs();
   const counts = countDump(dump);
-  const zip = pack({ dump, files, createdAt: localIso(at), appVersion: deps.appVersion, counts });
+  const zip = await packAsync({ dump, files, createdAt: localIso(at), appVersion: deps.appVersion, counts }, crypto);
+  const tPack = nowMs();
   onStep?.('encrypting');
-  const bytes = seal(zip, key, deps.rng);
+  await uiTick();
+  const tSeal = nowMs();
+  const bytes = await sealAsync(zip, key, deps.rng, crypto.encrypt);
+  trace('backup.build', {
+    totalMs: nowMs() - t0,
+    dumpMs: tDump - t0,
+    readFilesMs: tFiles - tDump,
+    files: Object.keys(files).length,
+    packMs: tPack - tFiles,
+    sealMs: nowMs() - tSeal,
+    write: lastPath.write,
+    writeSelfCheckMs: lastPath.writeCheckMs,
+    writeNativeOk: lastPath.writeNativeOk,
+    zipKB: zip.length / 1024,
+    orders: counts.orders,
+  });
   return { bytes, fileName: backupFileName(at), createdAt: localIso(at), counts: { ...counts, files: Object.keys(files).length } };
 }
 
@@ -156,17 +180,56 @@ export interface OpenedBackup {
  */
 export async function openBackup(file: Uint8Array, password: string, onStep?: OnStep): Promise<OpenedBackup> {
   // Each step reports itself and lets the screen draw it before the work starts (B-17).
-  onStep?.('deriving');
-  await uiTick();
+  const t0 = nowMs();
+  // Trace labels: JS unless a native wrapper (kdf.ts / bulkCrypto.ts) records otherwise during this open.
+  lastPath.kdf = 'js';
+  lastPath.aes = 'js';
+  lastPath.inflate = 'js';
+  let ticks = 0;
+  const tick = async () => {
+    const t = nowMs();
+    await uiTick();
+    ticks += nowMs() - t;
+  };
+  // KDF and AES run natively off the JS thread: React draws the step label while they run, no pause needed. Only
+  // the synchronous JSON parse below gets one.
+  // "Unlocking the backup…" while the password's key is made (310 000 rounds, the longest step of opening).
+  onStep?.('unlocking');
+  const tk = nowMs();
   const key = await keyForFile(file, password);
+  const kdfMs = nowMs() - tk;
   onStep?.('reading');
-  await uiTick();
   const crypto = bulkCrypto();
+  const ta = nowMs();
   const zip = await openAsync(file, key, crypto.decrypt);
+  const aesMs = nowMs() - ta;
   onStep?.('checking');
-  await uiTick();
-  const { manifest, dump, files } = await unpackAsync(zip, crypto.inflate);
-  return { manifest, dump, files, key, counts: countDump(dump), createdAt: manifest.createdAt, bytes: file.length };
+  await tick();
+  const u: UnpackTiming = { inflateMs: 0, parseMs: 0, entries: 0, inflatedBytes: 0 };
+  const { manifest, dump, files } = await unpackAsync(zip, crypto.inflate, u, crypto.sha256);
+  const counts = countDump(dump);
+  trace('backup.open', {
+    totalMs: nowMs() - t0,
+    kdfMs,
+    kdf: lastPath.kdf,
+    kdfIterations: key.iterations,
+    kdfSelfCheckMs: lastPath.kdfCheckMs,
+    kdfNativeOk: lastPath.kdfNativeOk,
+    kdfImpl: lastPath.kdfImpl,
+    aesMs,
+    aes: lastPath.aes,
+    inflateMs: u.inflateMs,
+    inflate: lastPath.inflate,
+    bulkSelfCheckMs: lastPath.bulkCheckMs,
+    bulkNativeOk: lastPath.bulkNativeOk,
+    parseMs: u.parseMs,
+    uiTicksMs: ticks,
+    fileKB: file.length / 1024,
+    inflatedKB: u.inflatedBytes / 1024,
+    entries: u.entries,
+    orders: counts.orders,
+  });
+  return { manifest, dump, files, key, counts, createdAt: manifest.createdAt, bytes: file.length };
 }
 
 /**
@@ -176,6 +239,7 @@ export async function openBackup(file: Uint8Array, password: string, onStep?: On
  */
 export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onStep?: OnStep, onProgress?: (fraction: number) => void): Promise<void> {
   const { db, io } = deps;
+  const t0 = nowMs();
   onStep?.('restoring');
   await io.deleteDir(RESTORE_STAGING);
   try {
@@ -185,6 +249,7 @@ export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onSt
     throw e;
   }
 
+  const tStaged = nowMs();
   // Only the settings rows (B-17: reading every table of a big current database here cost seconds on the A13).
   const current = db.select().from(settingsTable).all().filter((r) => isDeviceRow(r.key));
   const keep = new Map(current.map((r) => [r.key, r.value]));
@@ -196,8 +261,11 @@ export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onSt
   const fromFile = (opened.dump.settings ?? []).filter((r) => !isDeviceRow(r.key));
   const merged: DataDump = { ...opened.dump, settings: [...fromFile, ...[...keep].map(([key, value]) => ({ key, value }))] };
 
+  const tDb = nowMs();
+  let connection = 'main';
   try {
     const raw = openRestoreConnection(deps);
+    connection = raw.close ? 'own' : 'main';
     try {
       await bulkReplaceAllData(raw, merged, onProgress);
     } finally {
@@ -207,6 +275,7 @@ export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onSt
     await io.deleteDir(RESTORE_STAGING);
     throw e;
   }
+  const tFiles = nowMs();
   try {
     for (const root of FILE_ROOTS) {
       await io.deleteDir(root);
@@ -217,6 +286,17 @@ export async function restoreBackup(deps: BackupDeps, opened: OpenedBackup, onSt
     // Every table was replaced: announce all of them (after the files are in place, even if a move failed).
     deps.tablesChanged?.(TABLE_NAMES);
   }
+  const tEnd = nowMs();
+  trace('backup.restore', {
+    totalMs: tEnd - t0,
+    stageFilesMs: tStaged - t0,
+    files: Object.keys(opened.files).length,
+    prepareMs: tDb - tStaged,
+    dbWriteMs: tFiles - tDb,
+    connection,
+    rows: dumpRowCount(merged),
+    moveFilesMs: tEnd - tFiles,
+  });
 }
 
 /** The restore's own connection when the phone gives one (falls back to the app's connection if it can't open). */

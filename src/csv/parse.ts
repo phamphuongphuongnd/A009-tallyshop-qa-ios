@@ -116,6 +116,26 @@ export function missingColumn(table: CsvTable, required: readonly string[]): str
  * Anything else → NaN (caller reports a row error). No float math: cents are read from the digits.
  */
 export function parseMoneyCents(s: string): number | null {
+  return memo(moneyMemo, s, parseMoneyUncached);
+}
+
+/**
+ * Speed (S-14, a 1,000-row file on Hermes): dates and amounts repeat on most rows ("11/24/2026", "34.00", "0.00"), and
+ * each parse runs several regexes — slow on Hermes. Results are kept per distinct text (bounded, pure functions).
+ */
+const MEMO_MAX = 4096;
+const moneyMemo = new Map<string, number | null>();
+const dateMemo = new Map<string, string | null>();
+function memo<T>(cache: Map<string, T>, key: string, compute: (k: string) => T): T {
+  const hit = cache.get(key);
+  if (hit !== undefined || cache.has(key)) return hit as T;
+  if (cache.size >= MEMO_MAX) cache.clear();
+  const v = compute(key);
+  cache.set(key, v);
+  return v;
+}
+
+function parseMoneyUncached(s: string): number | null {
   let t = s.trim();
   if (t === '') return null;
   let neg = false;
@@ -144,6 +164,10 @@ export function parseMoneyCents(s: string): number | null {
 
 /** "MM/DD/YY", "MM/DD/YYYY" (also M/D), "YYYY-MM-DD" → ISO date; anything else → null. Two-digit years are 20YY. */
 export function parseCsvDate(s: string): string | null {
+  return memo(dateMemo, s, parseDateUncached);
+}
+
+function parseDateUncached(s: string): string | null {
   const t = s.trim();
   let y: number;
   let m: number;
@@ -178,6 +202,9 @@ export function normalizeName(s: string): string {
   return s.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+/** Column names as the readers spell them ("Sale Date") → normalized key, once (not 3 regexes per cell). */
+const HEADER_KEYS = new Map<string, string>();
+
 /** Row reader with error collection, used by the three file readers. */
 export class RowReader {
   readonly errors: CsvRowError[] = [];
@@ -194,7 +221,12 @@ export class RowReader {
   }
 
   raw(column: string): string {
-    return this.row.cells[normalizeHeader(column)] ?? '';
+    let key = HEADER_KEYS.get(column);
+    if (key === undefined) {
+      key = normalizeHeader(column);
+      HEADER_KEYS.set(column, key);
+    }
+    return this.row.cells[key] ?? '';
   }
 
   text(column: string, required = false): string {

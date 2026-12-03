@@ -19,9 +19,9 @@ name: 04_orders
     visible: "#3408.*"
     timeout: 10000
 - takeScreenshot: ${LANE}_04b_search
-# The row's accessibility label has no status chips (Offsite / Refunded $10.00): see BUGS; the refund is checked
-# on the detail screen and on the screenshot.
 - assertVisible: "#3408.*13\\.12.*"
+# B-103 fixed on dev: the row label now carries the status chips.
+- assertVisible: "#3408.*Refunded.*"
 - tapOn: "#3408.*"
 - waitForAnimationToEnd:
     timeout: 3000

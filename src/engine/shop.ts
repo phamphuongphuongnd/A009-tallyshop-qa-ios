@@ -95,9 +95,47 @@ export function shopInPeriod(model: EngineModel, shopId: Id, period: Period): Sh
   const listings = listingsInPeriod(model, shopId, period, ads, orders);
   const overheadLines = overheadsInPeriod(model, shopId, period);
   const overheads = sum(overheadLines.map((o) => o.amountCents));
-  const s = (f: (l: ListingPeriodResult) => number) => sum(listings.map(f));
-  const listingsNet = s((l) => l.netProfit) - ads.shopLevel.spendCents;
-  const labor = shop?.laborOn ? s((l) => l.labor ?? 0) : null;
+  // One pass over listings and one over orders (instead of a closure + array per figure).
+  let revenue = 0;
+  let etsyFees = 0;
+  let txnFee = 0;
+  let procFee = 0;
+  let renewalFee = 0;
+  let offsiteFee = 0;
+  let labels = 0;
+  let unitCosts = 0;
+  let refunds = 0;
+  let profitBeforeAds = 0;
+  let netSum = 0;
+  let laborSum = 0;
+  let units = 0;
+  for (const l of listings) {
+    revenue += l.revenue;
+    etsyFees += l.etsyFees;
+    txnFee += l.txnFee;
+    procFee += l.procFee;
+    renewalFee += l.renewalFee;
+    offsiteFee += l.offsiteFee;
+    labels += l.label;
+    unitCosts += l.unitCost;
+    refunds += l.refunds;
+    profitBeforeAds += l.profitBeforeAds;
+    netSum += l.netProfit;
+    laborSum += l.labor ?? 0;
+    units += l.units;
+  }
+  let salesTax = 0;
+  let estimatedLabelOrders = 0;
+  let estimatedProcFeeOrders = 0;
+  let refundedOrders = 0;
+  for (const o of orders) {
+    salesTax += o.salesTax;
+    if (o.labelEstimated) estimatedLabelOrders++;
+    if (o.procFeeEstimated) estimatedProcFeeOrders++;
+    if (o.refunds.length > 0) refundedOrders++;
+  }
+  const listingsNet = netSum - ads.shopLevel.spendCents;
+  const labor = shop?.laborOn ? laborSum : null;
   return {
     shopId,
     period,
@@ -106,16 +144,16 @@ export function shopInPeriod(model: EngineModel, shopId: Id, period: Period): Sh
     overheadLines,
     adEntries: ads.entries,
     ...withMetrics({
-      revenue: s((l) => l.revenue),
-      etsyFees: s((l) => l.etsyFees),
-      txnFee: s((l) => l.txnFee),
-      procFee: s((l) => l.procFee),
-      renewalFee: s((l) => l.renewalFee),
-      offsiteFee: s((l) => l.offsiteFee),
-      labels: s((l) => l.label),
-      unitCosts: s((l) => l.unitCost),
-      refunds: s((l) => l.refunds),
-      profitBeforeAds: s((l) => l.profitBeforeAds),
+      revenue,
+      etsyFees,
+      txnFee,
+      procFee,
+      renewalFee,
+      offsiteFee,
+      labels,
+      unitCosts,
+      refunds,
+      profitBeforeAds,
       adSpendCents: ads.spendCents,
       adRevenueCents: ads.adRevenueCents,
       shopLevelAdSpendCents: ads.shopLevel.spendCents,
@@ -124,12 +162,12 @@ export function shopInPeriod(model: EngineModel, shopId: Id, period: Period): Sh
       shopNet: listingsNet - overheads,
       labor,
       profitAfterLabor: labor === null ? null : listingsNet - labor,
-      salesTax: sum(orders.map((o) => o.salesTax)),
+      salesTax,
       orders: orders.length,
-      units: s((l) => l.units),
-      estimatedLabelOrders: orders.filter((o) => o.labelEstimated).length,
-      estimatedProcFeeOrders: orders.filter((o) => o.procFeeEstimated).length,
-      refundedOrders: orders.filter((o) => o.refunds.length > 0).length,
+      units,
+      estimatedLabelOrders,
+      estimatedProcFeeOrders,
+      refundedOrders,
     }),
   };
 }

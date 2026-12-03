@@ -26,15 +26,23 @@ name: 06_order_refund
 - tapOn: "Etsy order number"
 - inputText: "9901"
 - takeScreenshot: ${LANE}_06a_order_keyboard
-- hideKeyboard
+# Number pad: the app adds a "Done" bar (B-102 fix); otherwise fall back to hideKeyboard.
+- tapOn:
+    text: "Done"
+    optional: true
+- runFlow:
+    when:
+      notVisible: "Listing, .*"
+    commands:
+      - hideKeyboard
 - waitForAnimationToEnd:
     timeout: 2000
 - tapOn: "Listing, .*"
 - extendedWaitUntil:
-    visible: "Lavender Soy Candle 8 oz.*"
+    visible: ".*Lavender Soy Candle 8 oz.*"
     timeout: 10000
 - takeScreenshot: ${LANE}_06b_listing_picker
-- tapOn: "Lavender Soy Candle 8 oz.*"
+- tapOn: ".*Lavender Soy Candle 8 oz.*"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_06c_order_filled

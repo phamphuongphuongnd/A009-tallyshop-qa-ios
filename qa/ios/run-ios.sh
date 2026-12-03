@@ -21,24 +21,7 @@ log() { echo "[$LANE $(date +%H:%M:%S)] $*"; }
 # FLOWS="06,08" → only those numbered flows (+ 01, which installs the sample shops every later flow needs).
 if [ -n "$FLOWS" ]; then
   T="${TMPDIR:-/tmp}/qa-suite-$LANE"
-  rm -rf "$T"; cp -R "$SUITE" "$T"
-  python3 - "$T" "$FLOWS" <<'PY'
-import os, re, sys
-d, want = sys.argv[1], ['01'] + [x.strip() for x in sys.argv[2].split(',') if x.strip()]
-keep = []
-for f in sorted(os.listdir(d)):
-    m = re.match(r'^(\d\d)_.*\.yaml$', f)
-    if not m:
-        continue
-    if m.group(1) in want:
-        keep.append(f[:-5])
-    else:
-        os.remove(os.path.join(d, f))
-cfg = os.path.join(d, 'config.yaml')
-head = open(cfg, encoding='utf-8').read().partition('  flowsOrder:')[0]
-open(cfg, 'w', encoding='utf-8').write(head + '  flowsOrder:\n' + ''.join(f'    - {k}\n' for k in keep))
-print('targeted suite:', ' '.join(keep))
-PY
+  python3 "$REPO/qa/ios/mksuite.py" "$SUITE" "$T" "only:01,$FLOWS"
   SUITE="$T"
 fi
 RAN_BACKUP=0
@@ -88,20 +71,52 @@ MARKER="$OUT/raw/.marker"
 touch "$MARKER"
 LOG_START=$(date '+%Y-%m-%d %H:%M:%S')
 T0=$(date +%s)
-(
-  cd "$OUT/raw" || exit 99
-  perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
-    maestro --device "$UDID" test "$SUITE" \
-    --format junit --output "$OUT/junit.xml" --debug-output "$OUT/debug" --test-output-dir "$OUT/maestro-out" \
-    -e "LANE=$LANE" > "$OUT/maestro.log" 2>&1
-)
-CODE=$?
+run_maestro() { # <suite dir> <tag>
+  ( cd "$OUT/raw" || exit 99
+    perl -e 'alarm shift; exec @ARGV' "$TIMEOUT"       maestro --device "$UDID" test "$1"       --format junit --output "$OUT/junit$2.xml" --debug-output "$OUT/debug$2" --test-output-dir "$OUT/maestro-out$2"       -e "LANE=$LANE" >> "$OUT/maestro.log" 2>&1 )
+}
+# AX_WORKAROUND=1 enables the B-106 detour below (off by default: a green AX lane must mean the dialog is reachable).
+AXMODE=normal
+case "$CONTENT_SIZE" in accessibility*) [ "${AX_WORKAROUND:-0}" = 1 ] && AXMODE=detour ;; esac
+case "$AXMODE" in
+  detour)
+    # At AX sizes the notification pre-prompt dialog is taller than the screen and "Not now" can't be reached
+    # (BUGS B-106): run flow 01 at AX size (it records the bug), answer the dialog at the default size, then run the
+    # other flows at AX size again.
+    SUITE_A="${TMPDIR:-/tmp}/qa-suite-$LANE-a"; SUITE_B="${TMPDIR:-/tmp}/qa-suite-$LANE-b"
+    python3 "$REPO/qa/ios/mksuite.py" "$SUITE" "$SUITE_A" "only:01"
+    python3 "$REPO/qa/ios/mksuite.py" "$SUITE" "$SUITE_B" "all-but:01"
+    run_maestro "$SUITE_A" a; CODE_A=$?
+    xcrun simctl ui "$UDID" content_size large
+    cat > "$OUT/raw/dismiss_prompt.yaml" <<'YML'
+appId: com.mandaglobalvn.tallyshop
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Get a weekly reminder.*"
+    commands:
+      - tapOn: "Not now"
+- extendedWaitUntil:
+    visible: "Overview(, tab.*)?"
+    timeout: 30000
+YML
+    ( cd "$OUT/raw" && perl -e 'alarm shift; exec @ARGV' 300 maestro --device "$UDID" test dismiss_prompt.yaml >> "$OUT/maestro.log" 2>&1 )
+    xcrun simctl ui "$UDID" content_size "$CONTENT_SIZE"
+    xcrun simctl terminate "$UDID" "$BUNDLE" >/dev/null 2>&1
+    if [ -n "$(ls "$SUITE_B"/[0-9][0-9]_*.yaml 2>/dev/null)" ]; then run_maestro "$SUITE_B" b; CODE=$?; else CODE=0; fi
+    [ "$CODE_A" -gt "$CODE" ] && CODE=$CODE_A
+    ;;
+  *)
+    run_maestro "$SUITE" ""; CODE=$?
+    ;;
+esac
 SECS=$(( $(date +%s) - T0 ))
 [ -n "$MATCHER" ] && kill "$MATCHER" 2>/dev/null
 log "maestro exit $CODE after ${SECS}s"
 
 # Screenshots (Maestro writes them to the cwd and its test-output dir) → small jpgs.
-find "$OUT/raw" "$OUT/maestro-out" "$OUT/debug" -newer "$MARKER" -name '*.png' 2>/dev/null | while read -r f; do
+find "$OUT/raw" "$OUT"/maestro-out* "$OUT"/debug* -newer "$MARKER" -name '*.png' 2>/dev/null | while read -r f; do
   base=$(basename "$f" .png)
   # Failure screenshots have the same step name in every flow: prefix the flow folder.
   flow=$(echo "$f" | sed -n 's#.*/\([0-9][0-9]_[a-z0-9_]*\)/.*#\1#p')
@@ -109,7 +124,7 @@ find "$OUT/raw" "$OUT/maestro-out" "$OUT/debug" -newer "$MARKER" -name '*.png' 2
   sips -s format jpeg -s formatOptions 70 -Z 1400 "$f" --out "$OUT/shots/$base.jpg" >/dev/null 2>&1 && rm -f "$f"
 done
 # Simulator / XCTest device logs are 25-55 MB per flow: keep only the last 300 lines.
-find "$OUT/maestro-out" "$OUT/debug" -name 'device-*.log' 2>/dev/null | while read -r f; do
+find "$OUT"/maestro-out* "$OUT"/debug* -name 'device-*.log' 2>/dev/null | while read -r f; do
   tail -300 "$f" > "$f.tail" && mv "$f.tail" "$f"
 done
 find "$OUT" -maxdepth 1 -name 'xctest_runner_*.log' -exec sh -c 'tail -300 "$1" > "$1.t" && mv "$1.t" "$1"' _ {} \;
@@ -151,10 +166,14 @@ import json, os, sys, xml.etree.ElementTree as ET
 out, lane, app, size, secs, code = sys.argv[1:7]
 flows = []
 try:
-    for tc in ET.parse(os.path.join(out, 'junit.xml')).getroot().iter('testcase'):
-        bad = tc.find('failure') if tc.find('failure') is not None else tc.find('error')
-        flows.append({'flow': tc.get('name'), 'ok': bad is None, 'secs': tc.get('time'),
-                      'why': (bad.get('message') or bad.text or '')[:300] if bad is not None else ''})
+    import glob
+    for jf in sorted(glob.glob(os.path.join(out, 'junit*.xml'))):
+        for tc in ET.parse(jf).getroot().iter('testcase'):
+            bad = tc.find('failure') if tc.find('failure') is not None else tc.find('error')
+            flows.append({'flow': tc.get('name'), 'ok': bad is None, 'secs': tc.get('time'),
+                          'why': (bad.get('message') or bad.text or '')[:300] if bad is not None else ''})
+    if not flows:
+        raise FileNotFoundError('junit*.xml')
 except Exception as e:
     flows.append({'flow': 'junit', 'ok': False, 'secs': None, 'why': f'no junit: {e}'})
 g05 = [l for l in open(os.path.join(out, 'g05.txt')).read().split('\n') if l.startswith('G05')]

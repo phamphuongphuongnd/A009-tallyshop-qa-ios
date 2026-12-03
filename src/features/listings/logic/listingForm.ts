@@ -100,6 +100,40 @@ export function listingFormOf(db: AppDb, listing: Listing, today: string): Listi
   };
 }
 
+/** The cost fields of a form: the listing's own cost in force + its date, each variation's own cost. */
+export interface CostSnapshot {
+  unitCostCents: number | null;
+  costFrom: string | null;
+  variations: Record<number, number | null>;
+}
+
+export function costSnapshotOf(f: ListingForm): CostSnapshot {
+  const variations: Record<number, number | null> = {};
+  for (const v of f.variations) if (v.id !== null) variations[v.id] = v.unitCostCents;
+  return { unitCostCents: f.unitCostCents, costFrom: f.costFrom, variations };
+}
+
+/**
+ * S-09 saved while S-08 is open (B-32): the database's cost fields moved from `from` to `to`. Fields the seller did not
+ * touch (still equal to `from`) take the new value in both the form and its baseline; touched fields keep the seller's
+ * value. Returns the new { form, baseline }.
+ */
+export function rebaseCosts(form: ListingForm, baseline: ListingForm, to: CostSnapshot): { form: ListingForm; baseline: ListingForm } {
+  const nf = { ...form };
+  const nb = { ...baseline, unitCostCents: to.unitCostCents, costFrom: to.costFrom };
+  if (form.unitCostCents === baseline.unitCostCents && form.costFrom === baseline.costFrom) {
+    nf.unitCostCents = to.unitCostCents;
+    nf.costFrom = to.costFrom;
+  }
+  nb.variations = baseline.variations.map((v) => (v.id !== null && v.id in to.variations ? { ...v, unitCostCents: to.variations[v.id] } : v));
+  nf.variations = form.variations.map((v) => {
+    if (v.id === null || !(v.id in to.variations)) return v;
+    const before = baseline.variations.find((x) => x.id === v.id);
+    return before && before.unitCostCents === v.unitCostCents ? { ...v, unitCostCents: to.variations[v.id] } : v;
+  });
+  return { form: nf, baseline: nb };
+}
+
 // ---------------- Variations list ----------------
 
 /** "Add variation": an empty row at the end. */

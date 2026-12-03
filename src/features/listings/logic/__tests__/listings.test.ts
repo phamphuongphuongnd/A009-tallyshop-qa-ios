@@ -7,6 +7,8 @@ import { loadSampleShops } from '@/sample';
 
 import {
   addVariationDraft,
+  costSnapshotOf,
+  rebaseCosts,
   listingFormOf,
   listingWarnings,
   newListingForm,
@@ -120,6 +122,56 @@ describe('S-08 CSV listing "Needs unit cost"', () => {
     expect(r.ok && r.value.recalculated).toBe(2);
     expect(getListing(db, l.id)).toMatchObject({ needsCost: false, defaultLabelCents: 450 });
     expect(unitCostOn(db, l.id, null, '2026-11-05')).toBe(900);
+  });
+});
+
+describe('B-32: S-09 saves a row while S-08 is open', () => {
+  function scenario() {
+    const { db, shopId } = setup();
+    const l = create(db, shopId, { unitCostCents: 500 });
+    for (const d of ['2026-11-10', '2026-11-20', '2026-11-25', '2026-12-01']) order(db, shopId, l.id, d);
+    const opened = listingFormOf(db, l, TODAY); // S-08 opened: Unit cost $5.00
+    const added = addCostRow(db, l.id, { from: '2026-11-15', costCents: 900, variationId: null }); // S-09 "Add cost"
+    expect(added.ok && added.value.recalculated).toBe(3);
+    const history = () => listUnitCosts(db, l.id).map((c) => [c.effectiveFrom, c.costCents]);
+    return { db, shopId, l, opened, history };
+  }
+
+  it.each(['allOrders', 'fromToday'] as const)('Save with the field untouched keeps the history (%s)', (choice) => {
+    const { db, shopId, l, opened, history } = scenario();
+    expect(planListingSave(db, l.id, opened, TODAY, opened)).toEqual({ needsCostChoice: false, orders: 4 });
+    const r = saveListing(db, { ...opened, name: 'Renamed' }, { shopId, id: l.id, today: TODAY, costApply: choice, baseline: opened });
+    expect(r.ok && r.value.recalculated).toBe(0);
+    expect(history()).toEqual([
+      [null, 500],
+      ['2026-11-15', 900],
+    ]);
+    expect(unitCostOn(db, l.id, null, '2026-11-20')).toBe(900);
+  });
+
+  it('re-base: untouched fields take the new cost; an edited field keeps the seller value', () => {
+    const { db, l, opened } = scenario();
+    const now = costSnapshotOf(listingFormOf(db, getListing(db, l.id)!, TODAY));
+    expect(now).toMatchObject({ unitCostCents: 900, costFrom: '2026-11-15' });
+    const a = rebaseCosts(opened, opened, now);
+    expect(a.form).toMatchObject({ unitCostCents: 900, costFrom: '2026-11-15' });
+    expect(a.baseline).toMatchObject({ unitCostCents: 900, costFrom: '2026-11-15' });
+    const b = rebaseCosts({ ...opened, unitCostCents: 1100 }, opened, now);
+    expect(b.form.unitCostCents).toBe(1100);
+    expect(b.baseline.unitCostCents).toBe(900);
+  });
+
+  it('a real edit after S-09 still asks, and "from today" only adds today’s row', () => {
+    const { db, shopId, l, opened, history } = scenario();
+    const base = rebaseCosts(opened, opened, costSnapshotOf(listingFormOf(db, getListing(db, l.id)!, TODAY))).baseline;
+    const f = { ...base, unitCostCents: 1100 };
+    expect(planListingSave(db, l.id, f, TODAY, base).needsCostChoice).toBe(true);
+    saveListing(db, f, { shopId, id: l.id, today: TODAY, costApply: 'fromToday', baseline: base });
+    expect(history()).toEqual([
+      [null, 500],
+      ['2026-11-15', 900],
+      [TODAY, 1100],
+    ]);
   });
 });
 

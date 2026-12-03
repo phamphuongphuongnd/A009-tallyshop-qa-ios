@@ -111,4 +111,22 @@ describe('S-06 Listings — Second Bloom and All shops', () => {
     expect(sortListingRows([row('b', 1, null), row('a', 1, 2), row('c', 1, 3)], 'roas').map((r) => r.name)).toEqual(['c', 'a', 'b']);
     expect(sortListingRows([row('b', 1, null), row('a', 1, 2)], 'netAsc').map((r) => r.name)).toEqual(['a', 'b']);
   });
+
+  it('B-12: name order = localeCompare(en, base) without calling it (Hermes builds a collator per call)', () => {
+    const names = ['banana', 'Apple', 'éclair', 'Eclair', 'apple', 'Zebra 2', 'zebra 10', 'Ünique', 'cherry', 'Banana'];
+    const row = (name: string, noSales: boolean): ListingRow => ({ name, netCents: 0, roas: null, margin: null, revenueCents: 0, noSales }) as ListingRow;
+    const rows = names.map((n, i) => row(n, i % 3 === 0));
+    const spy = jest.spyOn(String.prototype, 'localeCompare');
+    const got = sortListingRows(rows, 'name').map((r) => r.name);
+    const gotNet = sortListingRows(rows, 'netAsc').map((r) => r.name);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+    // Reference: the previous comparator (sales first, then name, then input order).
+    const ref = rows
+      .map((r, i) => ({ r, i }))
+      .sort((x, y) => (x.r.noSales !== y.r.noSales ? (x.r.noSales ? 1 : -1) : x.r.name.localeCompare(y.r.name, 'en', { sensitivity: 'base' }) || x.i - y.i))
+      .map((x) => x.r.name);
+    expect(got).toEqual(ref);
+    expect(gotNet).toEqual(ref);
+  });
 });

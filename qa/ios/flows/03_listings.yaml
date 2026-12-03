@@ -36,11 +36,11 @@ name: 03_listings
 - takeScreenshot: ${LANE}_03e_detail_orders
 - tapOn: "See all.*"
 - extendedWaitUntil:
-    visible: ".*Orders of: Cedar.*"
+    visible: ".*[Oo]rders of:? Cedar.*"
     timeout: 10000
 - takeScreenshot: ${LANE}_03f_orders_of_cedar
 - tapOn: "Clear the filter.*"
 - extendedWaitUntil:
-    notVisible: ".*Orders of: Cedar.*"
+    notVisible: ".*[Oo]rders of:? Cedar.*"
     timeout: 10000
 - takeScreenshot: ${LANE}_03g_filter_cleared

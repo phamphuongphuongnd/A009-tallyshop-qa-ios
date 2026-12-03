@@ -237,6 +237,7 @@
     "notInApp_other": "{{count}} orders aren't in Tallyshop yet — import Order Items first.",
     "errorRows_one": "1 row can't be read",
     "errorRows_other": "{{count}} rows can't be read",
+    "moreErrors": "…and {{count}} more problems",
     "buyerNote": "Buyer names and addresses are ignored and never saved.",
     "nothingToImport": "Nothing new to import from this file.",
     "continue": "Continue",

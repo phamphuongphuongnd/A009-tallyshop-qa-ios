@@ -5,8 +5,9 @@
  */
 import { useReducer, useState } from 'react';
 
-import { db, useLive } from '@/db';
-import { refreshReminders } from '@/notifications';
+import { db } from '@/db/client';
+import { useLive } from '@/db/useLive';
+import { refreshReminders } from '@/notifications/startup';
 
 import {
   backToOnboarding,

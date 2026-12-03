@@ -1,5 +1,5 @@
 /** One Order (product.md §3.3): fees, label, unit cost, refunds, Estimated payout, split to Order items. */
-import { allocate, allocateMany, bpOf, divRound, mulDivRound } from './money';
+import { allocate, bpOf, divRound, mulDivRound } from './money';
 import type { FeeSchedule, Id, Listing, Order, OrderItem, Refund, Shop } from './types';
 import type { UnitCostLookup } from './unitCost';
 
@@ -102,6 +102,76 @@ const ZERO_SCHEDULE: FeeSchedule = {
   refundOffsite: false,
 };
 
+/** Shared by every order without refunds; frozen so an accidental push fails loudly. */
+const NO_REFUND_RESULTS = Object.freeze([]) as unknown as RefundResult[];
+
+// Scratch space for the six Order-item splits, reused across orders (no arrays per order). A plain number array,
+// not a Float64Array: values read from a typed array are doubles, and storing them on the item objects would turn
+// their integer fields into double fields (slower for every later read).
+let BUF: number[] = new Array(6 * 8).fill(0);
+let REM: number[] = new Array(8).fill(0);
+function splitBuffer(n: number): number[] {
+  if (BUF.length < 6 * n) {
+    BUF = new Array(6 * n).fill(0);
+    REM = new Array(n).fill(0);
+  }
+  return BUF;
+}
+
+/** allocate(total, weights) written into out[offset … offset + n) — same result, ties to the earlier item. */
+function splitInto(total: number, weights: readonly number[], n: number, out: number[], offset: number): void {
+  let W = 0;
+  for (let i = 0; i < n; i++) if (weights[i] > 0) W += weights[i];
+  if (total === 0 || W === 0) {
+    for (let i = 0; i < n; i++) out[offset + i] = 0;
+    out[offset] = total;
+    return;
+  }
+  const neg = total < 0;
+  const t = neg ? -total : total;
+  let left = t;
+  for (let i = 0; i < n; i++) {
+    const wi = weights[i] > 0 ? weights[i] : 0;
+    const p = t * wi;
+    const q = p / W;
+    const base = q < 2147483648 ? q | 0 : Math.floor(q);
+    out[offset + i] = base;
+    REM[i] = p - base * W;
+    left -= base;
+  }
+  while (left > 0) {
+    let best = 0;
+    for (let i = 1; i < n; i++) if (REM[i] > REM[best]) best = i;
+    out[offset + best]++;
+    REM[best] = -1;
+    left--;
+  }
+  // 0 - x, not -x: keeps a zero share +0 (an integer) instead of -0 (a double).
+  if (neg) for (let i = 0; i < n; i++) out[offset + i] = 0 - out[offset + i];
+}
+
+function fillItem(
+  r: OrderItemResult,
+  revenue: number,
+  feeShare: number,
+  txn: number,
+  off: number,
+  label: number,
+  refundShare: number,
+  restocked: boolean,
+): void {
+  const fees = feeShare + r.renewalFee;
+  const refundI = refundShare - (restocked ? r.unitCost : 0);
+  r.revenue = revenue;
+  r.txnFee = txn;
+  r.procFee = feeShare - txn - off;
+  r.offsiteFee = off;
+  r.etsyFees = fees;
+  r.label = label;
+  r.refundNet = refundI;
+  r.profitBeforeAds = revenue - fees - label - r.unitCost - refundI;
+}
+
 export function computeOrder(
   order: Order,
   items: readonly OrderItem[],
@@ -110,20 +180,78 @@ export function computeOrder(
 ): OrderResult {
   const fs = ctx.schedule ?? ZERO_SCHEDULE;
   const n = items.length;
-  const gross = new Array<number>(n);
+  const labelEstimated = order.labelCents === null;
+  let label = labelEstimated ? 0 : (order.labelCents as number);
+  const laborOn = !!ctx.shop?.laborOn;
+  const rate = ctx.shop?.laborRateCents ?? 0;
+  const renewalEach = fs.renewalOn ? fs.renewalCents : 0;
+
+  // Pass 1: one result object per item with its own numbers (gross, cost, labor); shares are filled in below.
+  const itemResults: OrderItemResult[] = new Array(n);
   let itemsGross = 0;
   let totalQty = 0;
+  let unitCost = 0;
+  let costMissing = false;
+  let labor = 0;
   for (let i = 0; i < n; i++) {
-    gross[i] = items[i].qty * items[i].unitPriceCents;
-    itemsGross += gross[i];
-    totalQty += items[i].qty;
+    const it = items[i];
+    const qty = it.qty;
+    const gross = qty * it.unitPriceCents;
+    itemsGross += gross;
+    totalQty += qty;
+    const l = ctx.listingById.get(it.listingId);
+    if (labelEstimated && l && l.defaultLabelCents > label) label = l.defaultLabelCents;
+    const c = ctx.unitCosts.costCentsOf(it.listingId, it.variationId, order.orderDate);
+    const missing = c !== c; // NaN = no cost row → $0, "Needs unit cost"
+    const each = missing ? 0 : c;
+    if (missing) costMissing = true;
+    unitCost += qty * each;
+    const laborI = laborOn ? divRound((l?.laborMinutes ?? 0) * qty * rate, 60) : 0;
+    labor += laborI;
+    itemResults[i] = {
+      item: it,
+      listingId: it.listingId,
+      variationId: it.variationId,
+      qty,
+      itemGross: gross,
+      couponShare: 0,
+      itemNet: 0,
+      revenue: 0,
+      txnFee: 0,
+      procFee: 0,
+      offsiteFee: 0,
+      renewalFee: renewalEach * qty,
+      etsyFees: 0,
+      label: 0,
+      unitCostEach: each,
+      unitCost: qty * each,
+      costMissing: missing,
+      refundNet: 0,
+      profitBeforeAds: 0,
+      labor: laborI,
+    };
   }
-  const coupon = allocate(order.couponCents, gross);
-  const itemNet = new Array<number>(n);
+
+  // Coupon split by item value, then item net.
   let itemsNet = 0;
-  for (let i = 0; i < n; i++) {
-    itemNet[i] = gross[i] - items[i].itemDiscountCents - coupon[i];
-    itemsNet += itemNet[i];
+  let itemNet: number[] | null = null;
+  if (n === 1) {
+    const r0 = itemResults[0];
+    r0.couponShare = order.couponCents;
+    r0.itemNet = r0.itemGross - items[0].itemDiscountCents - order.couponCents;
+    itemsNet = r0.itemNet;
+  } else if (n > 1) {
+    const gross: number[] = new Array(n);
+    for (let i = 0; i < n; i++) gross[i] = itemResults[i].itemGross;
+    const coupon = allocate(order.couponCents, gross);
+    itemNet = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const r = itemResults[i];
+      r.couponShare = coupon[i];
+      r.itemNet = r.itemGross - items[i].itemDiscountCents - coupon[i];
+      itemNet[i] = r.itemNet;
+      itemsNet += r.itemNet;
+    }
   }
   const revenue = itemsNet + (order.shippingCents - order.shippingDiscountCents) + order.giftWrapCents;
   const orderTotal = revenue + order.salesTaxCents;
@@ -136,31 +264,9 @@ export function computeOrder(
     : orderTotal > 0
       ? bpOf(orderTotal, fs.procBp) + fs.procFixedCents
       : 0;
-  const renewalEach = fs.renewalOn ? fs.renewalCents : 0;
   const renewalFee = renewalEach * totalQty;
   const offsiteFee = order.offsite ? Math.min(bpOf(revenue, fs.offsiteBp), fs.offsiteCapCents) : 0;
   const etsyFees = txnFee + procFee + renewalFee + offsiteFee;
-
-  const labelEstimated = order.labelCents === null;
-  const listings = new Array<Listing | undefined>(n);
-  let label = labelEstimated ? 0 : (order.labelCents as number);
-  const costEach = new Array<number>(n);
-  const costMissingAt = new Array<boolean>(n);
-  const costs = new Array<number>(n);
-  let unitCost = 0;
-  let costMissing = false;
-  for (let i = 0; i < n; i++) {
-    const it = items[i];
-    const l = ctx.listingById.get(it.listingId);
-    listings[i] = l;
-    if (labelEstimated && l && l.defaultLabelCents > label) label = l.defaultLabelCents;
-    const c = ctx.unitCosts.costOf(it.listingId, it.variationId, order.orderDate);
-    costEach[i] = c.costCents;
-    costMissingAt[i] = c.missing;
-    if (c.missing) costMissing = true;
-    costs[i] = it.qty * c.costCents;
-    unitCost += costs[i];
-  }
 
   // Refunds
   let restocked = false;
@@ -168,8 +274,9 @@ export function computeOrder(
   let credits = 0;
   let refundNet = 0;
   let refundDebit = 0;
-  const refundResults: RefundResult[] = [];
-  for (const r of refunds) {
+  const refundResults: RefundResult[] = refunds.length === 0 ? NO_REFUND_RESULTS : [];
+  for (let k = 0; k < refunds.length; k++) {
+    const r = refunds[k];
     const R = r.amountCents;
     const txnCredit = fs.refundTxn ? mulDivRound(txnFee, R, revenue) : 0;
     const procCredit = fs.refundProc ? mulDivRound(procFee, R, revenue) : 0;
@@ -190,52 +297,24 @@ export function computeOrder(
   const profitBeforeAds = revenue - etsyFees - label - unitCost - refundNet;
   const estimatedPayout = revenue - etsyFees - (order.labelOnEtsy ? label : 0);
 
-  // Split to Order items by itemNet; renewal and unit cost go straight to their line.
-  // (Index access, not array destructuring: Babel turns that into a slow iterator helper.)
-  const parts = allocateMany(
-    [revenue, txnFee + procFee + offsiteFee, txnFee, offsiteFee, label, refundNet + (restocked ? unitCost : 0)],
-    itemNet,
-  );
-  const revParts = parts[0];
-  const feeParts = parts[1];
-  const txnParts = parts[2];
-  const offParts = parts[3];
-  const labelParts = parts[4];
-  const refundParts = parts[5];
-  const laborOn = !!ctx.shop?.laborOn;
-  const rate = ctx.shop?.laborRateCents ?? 0;
-
-  const itemResults = new Array<OrderItemResult>(n);
-  let labor = 0;
-  for (let i = 0; i < n; i++) {
-    const it = items[i];
-    const renewal = renewalEach * it.qty;
-    const fees = feeParts[i] + renewal;
-    const refundI = refundParts[i] - (restocked ? costs[i] : 0);
-    const laborI = laborOn ? divRound((listings[i]?.laborMinutes ?? 0) * it.qty * rate, 60) : 0;
-    labor += laborI;
-    itemResults[i] = {
-      item: it,
-      listingId: it.listingId,
-      variationId: it.variationId,
-      qty: it.qty,
-      itemGross: gross[i],
-      couponShare: coupon[i],
-      itemNet: itemNet[i],
-      revenue: revParts[i],
-      txnFee: txnParts[i],
-      procFee: feeParts[i] - txnParts[i] - offParts[i],
-      offsiteFee: offParts[i],
-      renewalFee: renewal,
-      etsyFees: fees,
-      label: labelParts[i],
-      unitCostEach: costEach[i],
-      unitCost: costs[i],
-      costMissing: costMissingAt[i],
-      refundNet: refundI,
-      profitBeforeAds: revParts[i] - fees - labelParts[i] - costs[i] - refundI,
-      labor: laborI,
-    };
+  // Split to Order items by itemNet; renewal and unit cost already sit on their line.
+  const feeTotal = txnFee + procFee + offsiteFee;
+  const refundTotal = refundNet + (restocked ? unitCost : 0);
+  if (n === 1) {
+    // One item takes every order-level amount whole (what allocate returns, without the arrays).
+    fillItem(itemResults[0], revenue, feeTotal, txnFee, offsiteFee, label, refundTotal, restocked);
+  } else if (n > 1) {
+    const w = itemNet as number[];
+    const buf = splitBuffer(n);
+    splitInto(revenue, w, n, buf, 0);
+    splitInto(feeTotal, w, n, buf, n);
+    splitInto(txnFee, w, n, buf, 2 * n);
+    splitInto(offsiteFee, w, n, buf, 3 * n);
+    splitInto(label, w, n, buf, 4 * n);
+    splitInto(refundTotal, w, n, buf, 5 * n);
+    for (let i = 0; i < n; i++) {
+      fillItem(itemResults[i], buf[i], buf[n + i], buf[2 * n + i], buf[3 * n + i], buf[4 * n + i], buf[5 * n + i], restocked);
+    }
   }
   return {
     order,

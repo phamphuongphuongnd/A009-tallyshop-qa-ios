@@ -144,13 +144,21 @@ describe('B-100 / B-104 S-01 on a small phone and at the largest text', () => {
   });
 
   it('the decorative illustration goes at very large text and is compact on a short screen', () => {
-    expect(onboardingLayout(1, 0)).toEqual({ illustration: 'full' }); // not measured yet
-    expect(onboardingLayout(1, 640)).toEqual({ illustration: 'full' });
-    expect(onboardingLayout(1, 480)).toEqual({ illustration: 'compact' }); // iPhone SE between Skip and the dots
-    expect(onboardingLayout(1.3, 480)).toEqual({ illustration: 'compact' });
-    expect(onboardingLayout(1.65, 800)).toEqual({ illustration: 'compact' }); // iOS AX1
-    expect(onboardingLayout(2, 800)).toEqual({ illustration: 'compact' }); // Android 200 %: the CSV row stays (A13 fix)
-    expect(onboardingLayout(2.35, 800)).toEqual({ illustration: 'none' }); // iOS AX3
-    expect(onboardingLayout(3.1, 300)).toEqual({ illustration: 'none' }); // AX5
+    const ill = (f: number, h: number) => onboardingLayout(f, h).illustration;
+    expect(ill(1, 0)).toBe('full'); // not measured yet
+    expect(ill(1, 640)).toBe('full');
+    expect(ill(1, 480)).toBe('compact'); // iPhone SE between Skip and the dots
+    expect(ill(1.3, 480)).toBe('compact');
+    expect(ill(1.65, 800)).toBe('compact'); // iOS AX1
+    expect(ill(2, 800)).toBe('compact'); // Android 200 %: the CSV row stays (A13 fix)
+    expect(ill(2.35, 800)).toBe('none'); // iOS AX3
+    expect(ill(3.1, 300)).toBe('none'); // AX5
+  });
+
+  it('B-105: page 3 actions scroll with the page above 2× text, fixed at the bottom otherwise', () => {
+    expect(onboardingLayout(3.1, 300).actionsInScroll).toBe(true);
+    expect(onboardingLayout(2.35, 500).actionsInScroll).toBe(true);
+    expect(onboardingLayout(2, 500).actionsInScroll).toBe(false);
+    expect(onboardingLayout(1, 480).actionsInScroll).toBe(false);
   });
 });

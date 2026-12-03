@@ -98,7 +98,8 @@ const views = new WeakMap<EngineModel, LruCache<AllShopsPeriodResult>>();
 export function cachedPeriodView(model: EngineModel, shopIds: readonly Id[], period: Period): AllShopsPeriodResult {
   let c = views.get(model);
   if (!c) {
-    c = new LruCache<AllShopsPeriodResult>(6);
+    // Current + previous period of each of the 6 presets (prewarmed while idle) + a custom range.
+    c = new LruCache<AllShopsPeriodResult>(14);
     views.set(model, c);
   }
   return c.get(`${shopIds.join(',')}|${period.from}|${period.to}`, () => allShopsInPeriod(model, shopIds, period));
@@ -127,6 +128,11 @@ export function cachedListingInPeriod(model: EngineModel, listingId: Id, period:
     }
   }
   return cachedPeriodView(model, [listing.shopId], period).listings.find((l) => l.listingId === listingId);
+}
+
+/** The period view when already computed (no work). */
+export function peekPeriodView(model: EngineModel, shopIds: readonly Id[], period: Period): AllShopsPeriodResult | undefined {
+  return views.get(model)?.peek(`${shopIds.join(',')}|${period.from}|${period.to}`);
 }
 
 /** Tests only. */

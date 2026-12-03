@@ -28,6 +28,10 @@ name: 08_import_csv
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: ${LANE}_08b_picker
+# iOS 26: the picker is a blank white sheet for several seconds, then shows Recents / Shared / Browse.
+- extendedWaitUntil:
+    visible: "Browse|Cancel"
+    timeout: 40000
 - tapOn:
     text: "Browse"
     optional: true
@@ -49,7 +53,7 @@ name: 08_import_csv
           timeout: 3000
       - takeScreenshot: ${LANE}_08c2_ipad_on_my_ipad
       - tapOn:
-          point: "62%,40%"
+          point: "66%,41%"
 - takeScreenshot: ${LANE}_08c_on_my_iphone
 - runFlow:
     when:

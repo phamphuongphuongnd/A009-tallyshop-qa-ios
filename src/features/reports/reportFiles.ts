@@ -8,8 +8,8 @@ import { t } from '@/i18n';
 import { csvAmount, formatLongDate, formatMoney } from '@/pdf/format';
 import { escapeHtml, pdfShell } from '@/pdf/shell';
 
-import { csvNum, toCsv, type CsvCell, type CsvNumber } from './csv';
-import { listingTable, type ReportFormat, type ReportListingRow, type ReportView } from './reportView';
+import { csvField, csvLines, csvNum, toCsv, type CsvCell, type CsvNumber } from './csv';
+import type { ReportFormat, ReportListingRow, ReportView } from './reportView';
 
 export interface ReportFile {
   name: string;
@@ -51,25 +51,29 @@ export function reportItemsCsv(view: ReportView): string {
     c('profitBeforeAds'),
     c('estimated'),
   ];
-  const rows: (CsvCell | CsvNumber)[][] = view.items.map((r) => [
-    ...(view.multiShop ? [r.shopName] : []),
-    r.etsyOrderId ?? '',
-    r.date,
-    r.listingName,
-    r.variationName,
-    r.qty,
-    amt(r.revenue),
-    amt(r.txnFee),
-    amt(r.procFee),
-    amt(r.renewalFee),
-    amt(r.offsiteFee),
-    amt(r.label),
-    amt(r.unitCost),
-    amt(r.refundNet),
-    amt(r.profitBeforeAds),
-    r.estimated ? c('yes') : c('no'),
-  ]);
-  return toCsv([header, ...rows]);
+  // Perf (20k items): one string per row, amounts straight from csvAmount (digits, "-", "." never need quoting), each
+  // distinct text escaped once (listing / variation / shop names repeat on every row), labels looked up once.
+  const memo = new Map<string, string>();
+  const text = (v: string) => {
+    let out = memo.get(v);
+    if (out === undefined) {
+      out = csvField(v);
+      memo.set(v, out);
+    }
+    return out;
+  };
+  const yes = csvField(c('yes'));
+  const no = csvField(c('no'));
+  const lines: string[] = [header.map(csvField).join(',')];
+  for (const r of view.items()) {
+    lines.push(
+      (view.multiShop ? `${text(r.shopName)},` : '') +
+        `${text(r.etsyOrderId ?? '')},${r.date},${text(r.listingName)},${text(r.variationName)},${r.qty},` +
+        `${csvAmount(r.revenue)},${csvAmount(r.txnFee)},${csvAmount(r.procFee)},${csvAmount(r.renewalFee)},${csvAmount(r.offsiteFee)},` +
+        `${csvAmount(r.label)},${csvAmount(r.unitCost)},${csvAmount(r.refundNet)},${csvAmount(r.profitBeforeAds)},${r.estimated ? yes : no}`,
+    );
+  }
+  return csvLines(lines);
 }
 
 // ---------------- CSV: summary ----------------
@@ -198,7 +202,7 @@ function listingsTable(view: ReportView): string {
     [col('adSpend'), true] as const,
     [col('net'), true] as const,
   ];
-  const table = listingTable(view);
+  const table = view.table;
   const rows = [...table.rows, ...(table.other ? [table.other] : [])];
   return `<h2>${e(t('payouts:s21.byListing'))}</h2><table><thead><tr>${head.map(([h, n]) => th(h, n)).join('')}</tr></thead><tbody>${rows
     .map((r) => listingRow(view, r))
@@ -221,7 +225,7 @@ export function reportFooter(today: string): string {
 
 export function reportHtml(view: ReportView, today: string): string {
   const title = `${t('payouts:s21.reportTitle')} · ${view.shopLabel} · ${view.periodLabel}`;
-  const estimated = view.items.some((i) => i.estimated) ? `<p class="small">${e(t('payouts:s21.estimatedNote'))}</p>` : '';
+  const estimated = view.hasEstimated ? `<p class="small">${e(t('payouts:s21.estimatedNote'))}</p>` : '';
   const body = [
     `<p class="brand">${e(t('common:appName'))}</p>`,
     `<h1>${e(`${view.shopLabel} · ${view.periodLabel}`)}</h1>`,

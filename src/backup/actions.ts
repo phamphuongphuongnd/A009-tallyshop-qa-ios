@@ -21,6 +21,7 @@ import {
   type OnStep,
   type OpenedBackup,
 } from './service';
+import { nowMs, trace } from './trace';
 
 export interface BackupEnv {
   db: AppDb;
@@ -140,7 +141,9 @@ export function makeBackupActions(env: BackupEnv) {
     /** `onProgress(0…1)` while the rows are written (S-23 "Restoring… 40%"). */
     async restore(opened: OpenedBackup, onStep?: OnStep, onProgress?: (fraction: number) => void): Promise<void> {
       await restoreBackup(deps(), opened, onStep, onProgress);
+      const t = nowMs();
       await (env.afterRestore ?? env.refreshReminders)();
+      trace('backup.afterRestore', { ms: nowMs() - t });
     },
   };
 }

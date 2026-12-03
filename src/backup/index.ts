@@ -4,7 +4,8 @@
  */
 import Constants from 'expo-constants';
 
-import { db, markTablesChanged, useLive } from '@/db';
+import { db } from '@/db/client';
+import { markTablesChanged, useLive } from '@/db/useLive';
 import { getSettings } from '@/db/repos/settings';
 import { excludeAppFilesFromIcloud } from '@/files/icloud';
 import { t } from '@/i18n';
@@ -12,11 +13,8 @@ import { expoNotifications, refreshReminders } from '@/notifications';
 import { rescheduleAllNotifications } from '@/notifications/afterRestore';
 import { setThemePreference } from '@/theme/preference';
 
-import { TallyshopCrypto } from '../../modules/tallyshop-crypto';
-import { makeBackupActions } from './actions';
-import { autoBackupFailedAt, backupReminder, backupSnoozedUntil, firstDataAt, snoozeBackupReminder, type BackupReminder } from './auto';
-import { installBulkCrypto, makeBulkCrypto } from './bulkCrypto';
-import { installPbkdf2, makePbkdf2 } from './kdf';
+import { makeBackupActions, type BackupActions } from './actions';
+import { autoBackupFailedAt } from './auto';
 import {
   clearBackupCache,
   expoAppFileIO,
@@ -30,18 +28,18 @@ import {
 } from './native';
 import { hasBackupPassword, lastBackupInfo } from './service';
 
-// A008 B-101: PBKDF2 in native code when the module is in this build and passes its self-check, else JS.
-installPbkdf2(makePbkdf2(TallyshopCrypto));
-// B-17: AES-GCM + inflate for opening a backup in native code once it passes its self-check, else JS.
-installBulkCrypto(
-  makeBulkCrypto(
-    TallyshopCrypto?.aesGcmDecrypt && TallyshopCrypto.inflateRaw
-      ? { aesGcmDecrypt: TallyshopCrypto.aesGcmDecrypt.bind(TallyshopCrypto), inflateRaw: TallyshopCrypto.inflateRaw.bind(TallyshopCrypto) }
-      : null,
-  ),
-);
+// Native PBKDF2 / AES / inflate / deflate are set up on first use (kdf.ts activePbkdf2, bulkCrypto.ts) and self-checked
+// while idle (./prewarm.ts) — nothing crypto-related runs when this file loads (cold start).
+export { prewarmBackupCrypto } from './prewarm';
+export { useBackupReminder } from './reminder';
 
-export const backupActions = makeBackupActions({
+let actions: BackupActions | null = null;
+
+/**
+ * The phone's S-23 actions, made on first use (cold start: Overview's first frame no longer builds them, 1A analysis).
+ */
+export function getBackupActions(): BackupActions {
+  return (actions ??= makeBackupActions({
   db,
   io: expoAppFileIO,
   rng: nativeRng,
@@ -64,7 +62,8 @@ export const backupActions = makeBackupActions({
     excludeAppFilesFromIcloud();
     return rescheduleAllNotifications(db, expoNotifications);
   },
-});
+  }));
+}
 
 export { backupErrorText, autoBackupDue, AUTO_KEEP, REMIND_AFTER_DAYS } from './auto';
 export { BackupError, validateBackupPassword, MIN_PASSWORD_LENGTH, BACKUP_KDF, type PasswordError } from './format';
@@ -90,7 +89,7 @@ export function useBackupStatus(): BackupStatus {
         hasPassword: hasBackupPassword(db),
         last: lastBackupInfo(db),
         autoBackup: s.autoBackup,
-        folderLabel: s.backupFolderUri ? backupActions.folderLabel() : null,
+        folderLabel: s.backupFolderUri ? getBackupActions().folderLabel() : null,
         autoFailedAt: autoBackupFailedAt(db),
       };
     },
@@ -100,11 +99,3 @@ export function useBackupStatus(): BackupStatus {
 }
 
 /** "Time to back up — last backup 34 days ago." [Back up now] [Later] (S-23 card; a screen may show it elsewhere). */
-export function useBackupReminder(now: Date = new Date()): BackupReminder & { later: () => void } {
-  'use no memo';
-  const r = useLive(() => backupReminder(getSettings(db), firstDataAt(db), backupSnoozedUntil(db), now), [now.toDateString()], [
-    'settings',
-    'shops',
-  ]);
-  return { ...r, later: () => snoozeBackupReminder(db) };
-}

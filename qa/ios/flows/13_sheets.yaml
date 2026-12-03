@@ -1,0 +1,44 @@
+appId: com.mandaglobalvn.tallyshop
+name: 13_sheets
+---
+# Native formSheets / dialogs, mostly for the largest-text lane (BUGS B-106 fix: height capped to the screen, the
+# action row stays at the bottom): each one must show its Done / Cancel / Save button inside the screen.
+- runFlow: common/launch.yaml
+# Period picker.
+- tapOn: "Period: .*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_13a_period_sheet
+- assertVisible: "Done|Cancel|Close|Apply|Save"
+# Shops switcher (already used by flow 02): buttons Add shop / Manage shops stay reachable.
+- runFlow: common/launch.yaml
+- tapOn: "Shop: .*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_13b_shops_sheet
+- assertVisible: "Done|Cancel|Close|Manage shops|Add shop"
+# New overhead (deep link).
+- runFlow: common/launch.yaml
+- openLink: tallyshop://settings/overheads/new
+- runFlow: common/open_link_confirm.yaml
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${LANE}_13c_overhead_sheet
+- assertVisible: "Save|Done|Cancel"
+# Notification pre-prompt dialog (B-106) is covered by flow 01 on every lane; the confirm dialogs here:
+# Settings → Sample data → "Remove sample shops?" (dialog with two buttons).
+- runFlow: common/settings.yaml
+- scrollUntilVisible:
+    element:
+      text: "Sample data.*"
+    timeout: 15000
+- tapOn: "Sample data.*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_13d_confirm_dialog
+- assertVisible: "Cancel|Not now|Keep.*"
+- tapOn:
+    text: "Cancel|Not now|Keep.*"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 2000

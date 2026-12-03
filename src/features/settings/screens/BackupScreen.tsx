@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import {
   BackupError,
   MIN_PASSWORD_LENGTH,
-  backupActions,
+  getBackupActions,
   backupErrorText,
   backupReminderText,
   backupStepText,
@@ -19,6 +19,7 @@ import {
   type OpenedBackup,
 } from '@/backup';
 import { registerBackupTask } from '@/backup/backgroundTask';
+import { nowMs, trace } from '@/backup/trace';
 import { t } from '@/i18n';
 import { useTheme } from '@/theme';
 import { Button, Card, ConfirmDialog, ErrorCard, ListGroup, ListRow, ReminderCard, Sheet, Switch, TextField, Txt, haptics, showSnackbar, IconShieldCheck } from '@/ui';
@@ -46,6 +47,14 @@ export default function BackupScreen() {
   /** Rows written so far while restoring (0…1), null otherwise. */
   const [restorePct, setRestorePct] = useState<number | null>(null);
   const busy = step != null;
+  /** B-17 trace: when "Open backup" was tapped → logged once the "Replace all data?" dialog has rendered. */
+  const openTapAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (opened && openTapAt.current != null) {
+      trace('screen.openToDialog', { ms: nowMs() - openTapAt.current });
+      openTapAt.current = null;
+    }
+  }, [opened]);
 
   const fail = (e: unknown) => {
     haptics.error();
@@ -56,7 +65,7 @@ export default function BackupScreen() {
     setError(null);
     setStep('packing');
     try {
-      const r = await backupActions.backUpNow((s) => setStep(s));
+      const r = await getBackupActions().backUpNow((s) => setStep(s));
       if (r.where === 'folder') showSnackbar({ message: t('system:s23.done') });
       else if (r.where === 'shared') setShared(r.made);
       else setError(t('system:s23.errors.noShare'));
@@ -71,7 +80,7 @@ export default function BackupScreen() {
     setError(null);
     setStep('writing');
     try {
-      const r = await backupActions.setAutomatic('weekly');
+      const r = await getBackupActions().setAutomatic('weekly');
       if (r === 'failed') setError(t('system:s23.autoFailed'));
       if (r === 'done') {
         void registerBackupTask();
@@ -90,7 +99,7 @@ export default function BackupScreen() {
 
   const onAuto = (on: boolean) => {
     if (!on) {
-      void backupActions.setAutomatic('off');
+      void getBackupActions().setAutomatic('off');
       return;
     }
     if (status.hasPassword) void turnOnAuto();
@@ -99,13 +108,15 @@ export default function BackupScreen() {
 
   const onChangeFolder = async () => {
     setError(null);
-    if (await backupActions.changeFolder()) showSnackbar({ message: t('system:s23.folderChanged') });
+    if (await getBackupActions().changeFolder()) showSnackbar({ message: t('system:s23.folderChanged') });
   };
 
   const onRestore = async () => {
     setError(null);
     try {
-      const file = await backupActions.pickRestoreFile();
+      const pickAt = nowMs();
+      const file = await getBackupActions().pickRestoreFile();
+      if (file) trace('screen.pickFile', { ms: nowMs() - pickAt, fileKB: file.length / 1024 });
       if (file) setAsk({ mode: 'enter', file });
     } catch (e) {
       fail(e);
@@ -122,7 +133,7 @@ export default function BackupScreen() {
       setAsk(null);
       setStep('deriving');
       try {
-        await backupActions.setPassword(password);
+        await getBackupActions().setPassword(password);
       } catch (e) {
         setStep(null);
         fail(e);
@@ -132,9 +143,10 @@ export default function BackupScreen() {
       return null;
     }
     const file = ask.file;
-    setStep('deriving');
+    openTapAt.current = nowMs();
+    setStep('unlocking');
     try {
-      const o = await backupActions.open(file, password, (s) => setStep(s));
+      const o = await getBackupActions().open(file, password, (s) => setStep(s));
       setAsk(null);
       setOpened(o);
       return null;
@@ -154,12 +166,14 @@ export default function BackupScreen() {
     const o = opened;
     setOpened(null);
     setStep('restoring');
+    const startedAt = nowMs();
     try {
-      await backupActions.restore(
+      await getBackupActions().restore(
         o,
         (s) => setStep(s),
         (f) => setRestorePct(f),
       );
+      trace('screen.replaceToDone', { ms: nowMs() - startedAt });
       showSnackbar({ message: t('system:s23.restored') });
     } catch (e) {
       fail(e);
@@ -227,7 +241,7 @@ export default function BackupScreen() {
         onConfirm={() => {
           const made = shared;
           setShared(null);
-          if (made) void backupActions.confirmShared(made).then(() => showSnackbar({ message: t('system:s23.done') }));
+          if (made) void getBackupActions().confirmShared(made).then(() => showSnackbar({ message: t('system:s23.done') }));
         }}
       />
 

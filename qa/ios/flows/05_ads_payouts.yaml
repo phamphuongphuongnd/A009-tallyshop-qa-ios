@@ -36,6 +36,8 @@ name: 05_ads_payouts
     element:
       text: ".*Why Etsy holds your money.*"
     timeout: 20000
+# The link can sit under the tab bar when scrollUntilVisible stops: scroll a bit more before tapping.
+- scroll
 - tapOn: ".*Why Etsy holds your money.*"
 - waitForAnimationToEnd:
     timeout: 3000

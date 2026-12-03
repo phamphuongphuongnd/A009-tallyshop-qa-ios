@@ -60,3 +60,8 @@ name: 02_overview
 - extendedWaitUntil:
     visible: "Shop: Willow & Wick.*"
     timeout: 10000
+# B-101 retest: the empty current month (Dec 2026) — the "+" button must not cover "Add order".
+- runFlow: common/this_month.yaml
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${LANE}_02i_empty_month

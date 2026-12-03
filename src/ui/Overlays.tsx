@@ -21,6 +21,7 @@ import { t } from '@/i18n';
 import { FIXED, font, useTheme } from '@/theme';
 
 import { Button, TextButton } from './Button';
+import { DIALOG_BUTTON_MAX_SCALE, DIALOG_MARGIN, DIALOG_TITLE_MAX_SCALE, dialogButtonsStacked, dialogMaxHeight } from './dialogLayout';
 import { sheetRoom, useKeyboardOverlap } from './keyboard';
 import { TOUCH_MIN } from './layout';
 import { Txt } from './Txt';
@@ -44,7 +45,11 @@ export interface DialogCardProps {
   confirmDisabled?: boolean;
 }
 
-/** Dialog card (`.dialog`): title, one sentence, safe button left, destructive right. Drawn statically in the gallery. */
+/**
+ * Dialog card (`.dialog`): title, one sentence, safe button left, destructive right. Drawn statically in the gallery.
+ * B-106: never taller than the window (safe areas + 16 margins); title / body / children scroll; the buttons sit under
+ * the scroll and are always on screen, stacked from 130 % text; title and button labels stop growing at ×2.
+ */
 export function DialogCard({
   title,
   body,
@@ -58,22 +63,39 @@ export function DialogCard({
   confirmDisabled,
 }: DialogCardProps) {
   const { colors, shadows } = useTheme();
+  const { height, width, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const stacked = dialogButtonsStacked(fontScale, width);
   return (
-    <View accessibilityViewIsModal style={[styles.dialog, { backgroundColor: colors.surface, boxShadow: shadows.float }]}>
-      <Txt accessibilityRole="header" style={font(600, 19, 25)}>
-        {title}
-      </Txt>
-      {body ? <Txt style={[font(400, 15, 21), { color: colors.inkMuted }]}>{body}</Txt> : null}
-      {children}
-      <View style={styles.btnrow}>
-        <Button variant="secondary" label={cancelLabel ?? t('common:actions.cancel')} onPress={onCancel} disabled={busy} style={styles.btnFlex} />
+    <View
+      accessibilityViewIsModal
+      testID="dialog-card"
+      style={[styles.dialog, { maxHeight: dialogMaxHeight(height, insets), backgroundColor: colors.surface, boxShadow: shadows.float }]}
+    >
+      <ScrollView testID="dialog-scroll" style={styles.dialogScroll} contentContainerStyle={styles.dialogBody} bounces={false} keyboardShouldPersistTaps="handled">
+        <Txt accessibilityRole="header" maxFontSizeMultiplier={DIALOG_TITLE_MAX_SCALE} style={font(600, 19, 25)}>
+          {title}
+        </Txt>
+        {body ? <Txt style={[font(400, 15, 21), { color: colors.inkMuted }]}>{body}</Txt> : null}
+        {children}
+      </ScrollView>
+      <View testID="dialog-buttons" style={stacked ? styles.btnStack : styles.btnrow}>
+        <Button
+          variant="secondary"
+          label={cancelLabel ?? t('common:actions.cancel')}
+          onPress={onCancel}
+          disabled={busy}
+          maxFontSizeMultiplier={DIALOG_BUTTON_MAX_SCALE}
+          style={stacked ? undefined : styles.btnFlex}
+        />
         <Button
           variant={destructive ? 'destructive' : 'primary'}
           label={confirmLabel}
           onPress={onConfirm}
           loading={busy}
           disabled={confirmDisabled}
-          style={styles.btnFlex}
+          maxFontSizeMultiplier={DIALOG_BUTTON_MAX_SCALE}
+          style={stacked ? undefined : styles.btnFlex}
         />
       </View>
     </View>
@@ -81,8 +103,12 @@ export function DialogCard({
 }
 
 function DialogLayer({ onCancel, children, scrim = true }: { onCancel?: () => void; children: ReactNode; scrim?: boolean }) {
+  const insets = useSafeAreaInsets();
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.center}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={[styles.center, { paddingTop: insets.top + DIALOG_MARGIN, paddingBottom: insets.bottom + DIALOG_MARGIN }]}
+    >
       <Pressable
         style={[StyleSheet.absoluteFill, { backgroundColor: scrim ? FIXED.scrim : 'transparent' }]}
         onPress={onCancel}
@@ -191,13 +217,13 @@ export function SheetSurface({
       {grab ?? <View style={[styles.grab, { backgroundColor: colors.borderStrong }]} />}
       {title || onCancel || action ? (
         <View style={styles.sh}>
-          <Txt accessibilityRole="header" variant="title" style={styles.flex1}>
+          <Txt accessibilityRole="header" variant="title" maxFontSizeMultiplier={DIALOG_TITLE_MAX_SCALE} style={styles.flex1}>
             {title}
           </Txt>
           {action ? (
-            <TextButton label={action.label} onPress={action.onPress} />
+            <TextButton label={action.label} onPress={action.onPress} maxFontSizeMultiplier={DIALOG_BUTTON_MAX_SCALE} />
           ) : onCancel ? (
-            <TextButton label={t('common:actions.cancel')} tone="muted" onPress={onCancel} />
+            <TextButton label={t('common:actions.cancel')} tone="muted" onPress={onCancel} maxFontSizeMultiplier={DIALOG_BUTTON_MAX_SCALE} />
           ) : null}
         </View>
       ) : null}
@@ -441,11 +467,15 @@ export function SnackbarHost() {
 
 const styles = StyleSheet.create({
   flex1: { flex: 1 },
-  noGrow: { flexGrow: 0 },
+  // Shrinks so the sticky footer (Save) stays on screen when the content is long (B-106).
+  noGrow: { flexGrow: 0, flexShrink: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 },
-  dialog: { width: '100%', maxWidth: 420, borderRadius: 24, paddingTop: 22, paddingHorizontal: 20, paddingBottom: 16, gap: 10 },
-  btnrow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 },
-  btnFlex: { flexGrow: 1, flexBasis: 110 },
+  dialog: { width: '100%', maxWidth: 420, flexShrink: 1, minHeight: 0, borderRadius: 24, paddingTop: 22, paddingHorizontal: 20, paddingBottom: 16, gap: 10 },
+  dialogScroll: { flexGrow: 0, flexShrink: 1 },
+  dialogBody: { gap: 10 },
+  btnrow: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  btnStack: { gap: 10, marginTop: 8 },
+  btnFlex: { flexGrow: 1, flexBasis: 0 },
   bottom: { flex: 1, justifyContent: 'flex-end' },
   sheetWrap: { width: '100%', alignSelf: 'center' },
   sheet: { paddingTop: 8, paddingHorizontal: 20, paddingBottom: 34, gap: 12, flexShrink: 1 },

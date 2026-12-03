@@ -3,12 +3,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { prewarmBackupCrypto } from '@/backup/prewarm';
 import { registerBackupTask } from '@/backup/backgroundTask';
-import { db, ensureMigrated } from '@/db';
+import { db } from '@/db/client';
+import { ensureMigrated } from '@/db/migrate';
 import { LockGate } from '@/features/settings/screens/LockGate';
 import { excludeAppFilesFromIcloud } from '@/files/icloud';
 import { useLocked } from '@/lock';
-import { useNotificationSetup } from '@/notifications';
+import { useNotificationSetup } from '@/notifications/startup';
 import { router } from '@/services/router';
 import { useTheme } from '@/theme';
 import { Content, ErrorCard } from '@/ui';
@@ -32,17 +34,21 @@ export function SystemGates({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
+    let prewarmTimer: ReturnType<typeof setTimeout> | null = null;
     ensureMigrated().then(
       () => {
         if (!alive) return;
         excludeAppFilesFromIcloud();
         void registerBackupTask();
         setReady(true);
+        // Backup crypto self-checks while idle, not on the first "Open backup" (B-17).
+        prewarmTimer = setTimeout(prewarmBackupCrypto, 3000);
       },
       () => alive && setFailed(true),
     );
     return () => {
       alive = false;
+      if (prewarmTimer) clearTimeout(prewarmTimer);
     };
   }, [attempt]);
 

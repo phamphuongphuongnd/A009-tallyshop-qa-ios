@@ -2,7 +2,8 @@
  * S-20 / S-20a hooks: the shop's fee schedule versions (live) + actions. Save flow on the screen:
  * validate → `plan(...)` → count > 0 ? "Recalculate N orders?" [Cancel] [Recalculate] → `save(...)`.
  */
-import { db, useLive } from '@/db';
+import { db } from '@/db/client';
+import { useLive } from '@/db/useLive';
 import { listFeeSchedules } from '@/db/repos/feeSchedules';
 
 import { todayIso } from '../../shops/logic/common';
