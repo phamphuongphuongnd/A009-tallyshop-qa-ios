@@ -67,6 +67,17 @@ it('SheetRoute at 375 × 667, ×3.1: Cancel + Save in the header above the title
   expect(texts(header)).toContain('Deposit');
   // Large text: the buttons row comes first, the title under it.
   expect(texts(header).indexOf('Save')).toBeLessThan(texts(header).indexOf('Deposit'));
+  // B-115: the stacked title must not be `flex: 1` (zero height in an auto-height column): it vanished at AX3.
+  const titleText = (n: Json): Exclude<Json, string | null> | null => {
+    if (!n || typeof n === 'string') return null;
+    if (n.type === 'Text' && texts(n) === 'Deposit') return n;
+    for (const c of n.children ?? []) {
+      const hit = titleText(c as Json);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  expect(flat(titleText(header)!.props!.style).flex).toBeUndefined();
   expect(texts(scroll)).toContain('Field 29');
   expect(texts(scroll)).not.toContain('Save');
   expect(flat(route.props!.style).flexShrink).toBe(1);

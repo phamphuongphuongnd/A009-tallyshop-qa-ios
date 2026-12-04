@@ -152,6 +152,8 @@ DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data 2>/dev/null)
 {
   if [ "$RAN_BACKUP" != 1 ]; then
     echo "G06 skipped (flow 11 not in this run)"
+  elif [[ "$LANE" == *ax3* ]]; then
+    echo "G06 skipped (the AX3 lane stops flow 11 at the password sheet; the other lanes cover the folder)"
   elif [ -n "$FPS" ]; then
     N=$(find "$FPS" -name 'Tallyshop-backup-*.tallyshop' 2>/dev/null | wc -l | tr -d ' ')
     echo "G06 backups_in_folder=$N"

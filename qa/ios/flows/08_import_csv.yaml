@@ -33,9 +33,10 @@ name: 08_import_csv
           timeout: 5000
       - takeScreenshot: ${LANE}_08b_picker
       # iOS 26: the picker is a blank white sheet for several seconds, then shows Recents / Shared / Browse.
+      # Run 9: on a loaded runner the Files sheet stayed blank for more than 40 s (same slowness as WebKit's 34 s start).
       - extendedWaitUntil:
           visible: "Browse|Cancel"
-          timeout: 40000
+          timeout: 150000
       - tapOn:
           text: "Browse"
           optional: true
@@ -58,6 +59,21 @@ name: 08_import_csv
             - takeScreenshot: ${LANE}_08c2_ipad_on_my_ipad
             - doubleTapOn:
                 point: "66%,38%"
+            # Run 9: the popover stayed open after one double tap (Maestro can't see its content): try again up to 3 times,
+            # stop as soon as the preview is readable.
+            - repeat:
+                while:
+                  notVisible: "Continue|.*already in Tallyshop.*|Nothing new to import.*|.*new order.*|.*can't be read.*"
+                times: 3
+                commands:
+                  - waitForAnimationToEnd:
+                      timeout: 4000
+                  - runFlow:
+                      when:
+                        notVisible: "Continue|.*already in Tallyshop.*|Nothing new to import.*|.*new order.*|.*can't be read.*"
+                      commands:
+                        - doubleTapOn:
+                            point: "66%,38%"
       - takeScreenshot: ${LANE}_08c_on_my_iphone
       - runFlow:
           when:

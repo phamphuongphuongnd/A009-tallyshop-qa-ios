@@ -79,4 +79,4 @@ export {
   parseMoney,
   parsePercent,
 } from './fieldInput';
-export { STACK_FONT_SCALE, TOUCH_MIN, atLeastScale, segmentsStacked, stackRows, statColumns, useLayoutInfo } from './layout';
+export { STACK_FONT_SCALE, TOUCH_MIN, atLeastScale, headerScrollsWithList, segmentsStacked, stackRows, statColumns, useLayoutInfo } from './layout';

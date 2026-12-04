@@ -40,8 +40,18 @@ name: 07_deposit_sheet
     timeout: 10000
 - takeScreenshot: ${LANE}_07c_saved
 - tapOn: "Payouts(, tab.*)?"
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*12\\.34.*"
+            DIR: down
 - scrollUntilVisible:
     element:
       text: ".*12\\.34.*"
-    timeout: 15000
+    timeout: 60000
+    visibilityPercentage: 20
 - takeScreenshot: ${LANE}_07d_payouts_after

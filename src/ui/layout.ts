@@ -2,6 +2,8 @@ import { useWindowDimensions } from 'react-native';
 
 import { size } from '@/theme/tokens';
 
+import { IS_IOS } from './platform';
+
 /**
  * Smallest touch AND accessibility frame for anything pressable (48 dp). Reach it with the pressable's own size — a
  * smaller look (44 icon button, 40 header pill, 40 small button) sits inside the 48 frame; never `hitSlop`, which
@@ -18,6 +20,13 @@ export const atLeastScale = (fontScale: number, min: number) => fontScale >= min
 /** From 130 % text wide rows (listing cards, waterfall, key-value) become stacked cards (design-system README). */
 export const STACK_FONT_SCALE = 1.3;
 export const stackRows = (fontScale: number) => atLeastScale(fontScale, STACK_FONT_SCALE);
+
+/**
+ * B-114: from 200 % text on iOS (Larger Text AX2 and up) the tab's search / filter chips / sort caption would fill
+ * nearly the whole screen above a list that shows a sliver of one card — they scroll WITH the list instead.
+ * Android tops out at 200 % and keeps the fixed header (verified on the A13).
+ */
+export const headerScrollsWithList = (fontScale: number, os: string) => os === 'ios' && atLeastScale(fontScale, 2);
 
 /**
  * Stat tiles: two per row until the row would leave a tile narrower than ~150 dp at the current text size
@@ -37,5 +46,5 @@ export function segmentsStacked(count: number, contentWidth: number, fontScale: 
 export function useLayoutInfo() {
   const { width, fontScale } = useWindowDimensions();
   const content = Math.min(width, size.contentMax) - 32;
-  return { width, fontScale, content, stacked: stackRows(fontScale) };
+  return { width, fontScale, content, stacked: stackRows(fontScale), headerInList: headerScrollsWithList(fontScale, IS_IOS ? 'ios' : 'other') };
 }

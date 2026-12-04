@@ -81,8 +81,9 @@ name: 02_overview
     timeout: 10000
 - takeScreenshot: ${LANE}_02f_settings_all_shops
 - tapOn: "Fee schedule.*"
+# AX3: the sheet title is above the visible part of the sheet (run 9): wait for the options, not the title.
 - extendedWaitUntil:
-    visible: "Which shop?"
+    visible: "Which shop?|Second Bloom Vintage.*"
     timeout: 10000
 - takeScreenshot: ${LANE}_02g_which_shop
 - tapOn: "Second Bloom Vintage.*"

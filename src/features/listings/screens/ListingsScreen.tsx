@@ -22,6 +22,7 @@ import {
   Sheet,
   Txt,
   showSnackbar,
+  useLayoutInfo,
 } from '@/ui';
 
 import { ChipRow, DataBoundary, ScreenFrame } from '../../profit/components/bits';
@@ -77,6 +78,8 @@ function ListingsBody() {
   // First frame: the rows on screen only; the rest of the list one frame later (render in batches).
   const allRows = useAfterFrame('s06-rows');
   const { colors, radius } = useTheme();
+  // B-114: at the largest text sizes the search / chips / caption scroll with the list (see headerScrollsWithList).
+  const { headerInList } = useLayoutInfo();
   useSnackbarAboveFab();
 
   const archive = (r: ListingRow) => {
@@ -126,7 +129,7 @@ function ListingsBody() {
   return (
     <View style={styles.flex}>
       <TabScreenHeader sp={sp} />
-      {header}
+      {headerInList && !table.empty ? null : header}
       {table.empty ? (
         <Content>
           {table.empty === 'noListings' ? (
@@ -162,6 +165,7 @@ function ListingsBody() {
           keyExtractor={(r) => r.key}
           // B-21: lay out less off screen on the first open (default 250 dp); rows are short.
           drawDistance={120}
+          ListHeaderComponent={headerInList ? header : undefined}
           // Rows with and without a photo recycle separately (the thumbnail swaps Image ↔ initial).
           getItemType={(r) => (meta.get(Number(r.listingId))?.photoPath ? 'photo' : 'initial')}
           contentContainerStyle={{ paddingBottom: FAB_SPACE }}

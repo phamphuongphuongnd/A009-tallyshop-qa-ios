@@ -214,6 +214,34 @@ describe('S-06 Listings — ?filter=needs_cost (2B links here)', () => {
   });
 });
 
+describe('S-06 Listings — B-114 header at the largest text', () => {
+  const headerOf = (root: Awaited<ReturnType<typeof render>>) => {
+    const node = root.container.queryAll((i) => i.type === 'Text' && /Cedar/.test(texts(i.toJSON())))[0];
+    let f = node.unstable_fiber as { memoizedProps?: Record<string, unknown>; return?: unknown } | null;
+    while (f) {
+      if (f.memoizedProps && 'keyExtractor' in f.memoizedProps && Array.isArray(f.memoizedProps.data)) return f.memoizedProps.ListHeaderComponent;
+      f = (f.return as typeof f) ?? null;
+    }
+    throw new Error('no list');
+  };
+  it('AX3 on iOS: search, chips and "Sorted by" are the list header; at default size they stay above', async () => {
+    await setState(ww);
+    const RN = jest.requireActual('react-native') as typeof import('react-native');
+    const dims = jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, fontScale: 2.35, scale: 2 });
+    try {
+      const big = await render(<ListingsScreen />);
+      expect(headerOf(big)).toBeDefined();
+      expect(textOf(big)).toContain('Sorted by');
+      dims.mockReturnValue({ width: 375, height: 667, fontScale: 1, scale: 2 });
+      const normal = await render(<ListingsScreen />);
+      expect(headerOf(normal)).toBeUndefined();
+      expect(textOf(normal)).toContain('Sorted by');
+    } finally {
+      dims.mockRestore();
+    }
+  });
+});
+
 describe('S-06 Listings — route filter + no match', () => {
   it('?filter=no_ads on Willow & Wick → "Nothing here" + Clear filter', async () => {
     await setState(ww);

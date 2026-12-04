@@ -29,6 +29,18 @@ name: 03_listings
     timeout: 60000
     visibilityPercentage: 20
 - takeScreenshot: ${LANE}_03b_cedar_card
+# AX3: the card is taller than the screen and only its top edge is in view: its centre (the tap point) would be under the
+# tab bar. Swipe it up first (B-114: the list header now scrolls with the list, so this swipe moves the whole page).
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - swipe:
+          start: 50%, 80%
+          end: 50%, 40%
+          duration: 500
+      - waitForAnimationToEnd:
+          timeout: 2000
 - tapOn: ".*Cedar & Smoke Candle 12 oz.*"
 - extendedWaitUntil:
     visible: ".*1\\.90×.*"

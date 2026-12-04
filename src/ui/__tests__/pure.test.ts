@@ -8,7 +8,7 @@ import {
 } from '../fieldInput';
 import { clampIso, dateToIso, isoToDate, rangeOrderError } from '../dates';
 import { formatDate, formatMoney, formatMonth, formatPercent, formatRoas, moneyA11y } from '../format';
-import { atLeastScale, segmentsStacked, stackRows, statColumns } from '../layout';
+import { atLeastScale, headerScrollsWithList, segmentsStacked, stackRows, statColumns } from '../layout';
 import { roasScale } from '../RoasBar';
 import { TAB_LABEL_MIN, TAB_LABEL_SIDE, estimateWidestAtBase, tabBarHeight, tabLabelFont } from '../tabLabel';
 import { waterfallBars } from '../Waterfall';
@@ -65,6 +65,13 @@ describe('layout by text size', () => {
     expect(stackRows(1.2999999523)).toBe(true);
     expect(stackRows(1.15)).toBe(false);
     expect(atLeastScale(2, 1.3)).toBe(true);
+  });
+
+  it('B-114: list headers scroll with the list from 200 % text on iOS only', () => {
+    expect(headerScrollsWithList(2.35, 'ios')).toBe(true);
+    expect(headerScrollsWithList(2, 'ios')).toBe(true);
+    expect(headerScrollsWithList(1.64, 'ios')).toBe(false);
+    expect(headerScrollsWithList(2, 'android')).toBe(false);
   });
   it('stat tiles: 2 per row on a phone at 100 %, 1 at 200 %', () => {
     expect(statColumns(328, 1)).toBe(2);

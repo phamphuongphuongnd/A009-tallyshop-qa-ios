@@ -10,7 +10,7 @@ import { parseId, routes } from '@/routes';
 import { router } from '@/services/router';
 import { useShopAndPeriod } from '@/state';
 import { useTheme } from '@/theme';
-import { Content, EmptyState, IconButton, IconClose, IconImport, IconOrders, IconSearch, Overline, Txt } from '@/ui';
+import { Content, EmptyState, IconButton, IconClose, IconImport, IconOrders, IconSearch, Overline, Txt, useLayoutInfo } from '@/ui';
 
 import { OrderRowView } from '../components/OrderRowView';
 import { useOrdersList } from '../hooks';
@@ -48,12 +48,13 @@ function OrdersScreenBody() {
   // Snackbars ("Order deleted." Undo) sit above the "+" button (A006 B-27).
   useSnackbarAboveFab();
   const { colors } = useTheme();
+  // B-114: at the largest text sizes the search / chips scroll with the list (see headerScrollsWithList).
+  const { headerInList } = useLayoutInfo();
   const openImport = () => router.push(routes.importStart({ shopId: list.addShopId ?? undefined }));
   const openAdd = () => router.push(routes.orderNew({ shopId: list.addShopId ?? undefined }));
 
-  return (
-    <View style={styles.root}>
-      <TabScreenHeader sp={sp} />
+  const top = (
+    <>
       <Content gap={10}>
         <View style={styles.searchRow}>
           <SearchBox value={list.query} onChange={list.setQuery} />
@@ -62,7 +63,15 @@ function OrdersScreenBody() {
       </Content>
       {list.listingName ? <ListingChip name={list.listingName} onClear={() => setListingId(null)} /> : null}
       <FilterChips value={list.filter} onChange={list.setFilter} />
+    </>
+  );
+
+  return (
+    <View style={styles.root}>
+      <TabScreenHeader sp={sp} />
+      {headerInList ? null : top}
       <FlatList<OrderListItem>
+        ListHeaderComponent={headerInList ? top : undefined}
         data={list.items}
         keyExtractor={(it) => it.key}
         keyboardShouldPersistTaps="handled"

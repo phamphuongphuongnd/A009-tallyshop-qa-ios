@@ -224,11 +224,14 @@ export function SheetSurface({
     <TextButton label={action.label} onPress={action.onPress} maxFontSizeMultiplier={cap} />
   ) : null;
   const cancel = onCancel ? <TextButton label={t('common:actions.cancel')} tone="muted" onPress={onCancel} maxFontSizeMultiplier={cap} /> : null;
-  const titleNode = title ? (
-    <Txt accessibilityRole="header" variant="title" maxFontSizeMultiplier={DIALOG_TITLE_MAX_SCALE} style={styles.flex1}>
-      {title}
-    </Txt>
-  ) : null;
+  // B-115: in the stacked (large text) header the title sits in a column of auto height — `flex: 1` there has a zero basis
+  // and the title collapsed to nothing (iOS AX3 "Which shop?" sheet: Cancel, no title). Only the one-row header shares width.
+  const titleNode = (grow: boolean) =>
+    title ? (
+      <Txt accessibilityRole="header" variant="title" maxFontSizeMultiplier={DIALOG_TITLE_MAX_SCALE} style={grow ? styles.flex1 : undefined}>
+        {title}
+      </Txt>
+    ) : null;
   // Cancel + primary: Cancel on the left. Otherwise the mockup's title + one action on the right.
   const both = !!primary && !!cancel;
   return (
@@ -247,12 +250,12 @@ export function SheetSurface({
               {both ? cancel : <View />}
               {both ? right : (right ?? cancel)}
             </View>
-            {titleNode}
+            {titleNode(false)}
           </View>
         ) : (
           <View testID="sheet-header" style={[styles.sh, both && styles.shBoth]}>
             {both ? cancel : null}
-            {titleNode ?? <View style={styles.flex1} />}
+            {titleNode(true) ?? <View style={styles.flex1} />}
             {both ? right : (right ?? cancel)}
           </View>
         )

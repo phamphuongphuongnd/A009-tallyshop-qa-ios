@@ -67,14 +67,15 @@ name: 09_report_pdf
     visibilityPercentage: 20
 - tapOn: "Export"
 # Timing for B-112: the time from the Export tap to the share sheet = tapOn + this wait (commands.json "duration").
-# iPhone sheet shows after ~2 s only if the fallback kicked in; a direct present is under a second.
+# The PDF is made by expo-print's WebView: on the CI runner its first WebContent start took 34-45 s (runs 8, 9; 3.7 s in
+# run 7) - the "Creating ..." spinner is that wait, not a hang. The sheet follows as soon as the file exists.
 - runFlow:
     when:
       true: ${LANE.startsWith('se')}
     commands:
       - extendedWaitUntil:
           visible: ".*Copy.*|.*Save to Files.*|.*PDF Document.*|.*CSV Document.*|.*Tallyshop-backup.*"
-          timeout: 25000
+          timeout: 150000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_09c_share_sheet
@@ -94,12 +95,13 @@ name: 09_report_pdf
       - tapOn:
           point: "50%,12%"
           optional: true
+# iPad: the share popover sits in the middle; the dimmed page margin at the far left is outside it and has no control.
 - runFlow:
     when:
       true: ${LANE.startsWith('ipad')}
     commands:
       - tapOn:
-          point: "50%,2%"
+          point: "6%,60%"
           optional: true
 - waitForAnimationToEnd:
     timeout: 3000
@@ -107,6 +109,15 @@ name: 09_report_pdf
 - assertVisible: "Export|Reports"
 - assertNotVisible: ".*Couldn.t create the file.*"
 # CSV - orders export: share sheet / popover, dismissed the same way; the page must stay usable (B-111 family).
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: "CSV.*orders.*"
+            DIR: up
 - tapOn: "CSV.*orders.*"
 - scrollUntilVisible:
     element:
@@ -115,14 +126,15 @@ name: 09_report_pdf
     visibilityPercentage: 20
 - tapOn: "Export"
 # Timing for B-112: the time from the Export tap to the share sheet = tapOn + this wait (commands.json "duration").
-# iPhone sheet shows after ~2 s only if the fallback kicked in; a direct present is under a second.
+# The PDF is made by expo-print's WebView: on the CI runner its first WebContent start took 34-45 s (runs 8, 9; 3.7 s in
+# run 7) - the "Creating ..." spinner is that wait, not a hang. The sheet follows as soon as the file exists.
 - runFlow:
     when:
       true: ${LANE.startsWith('se')}
     commands:
       - extendedWaitUntil:
           visible: ".*Copy.*|.*Save to Files.*|.*PDF Document.*|.*CSV Document.*|.*Tallyshop-backup.*"
-          timeout: 25000
+          timeout: 150000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_09e_csv_share
@@ -136,12 +148,13 @@ name: 09_report_pdf
       - tapOn:
           point: "50%,12%"
           optional: true
+# iPad: the share popover sits in the middle; the dimmed page margin at the far left is outside it and has no control.
 - runFlow:
     when:
       true: ${LANE.startsWith('ipad')}
     commands:
       - tapOn:
-          point: "50%,2%"
+          point: "6%,60%"
           optional: true
 - waitForAnimationToEnd:
     timeout: 3000

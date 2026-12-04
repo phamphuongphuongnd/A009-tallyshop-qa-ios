@@ -42,6 +42,16 @@ name: 12_app_lock
                 point: "84%,17%"
       - waitForAnimationToEnd:
           timeout: 3000
+      # Run 9 (SE): the first position tap was lost (switch stayed off, no PIN sheet). Tap again unless the sheet is up.
+      - runFlow:
+          when:
+            true: ${LANE.startsWith('se')}
+            notVisible: "Set an app PIN|App PIN.*"
+          commands:
+            - tapOn:
+                point: "84%,17%"
+            - waitForAnimationToEnd:
+                timeout: 3000
       - takeScreenshot: ${LANE}_12b_after_toggle
       - runFlow:
           when:

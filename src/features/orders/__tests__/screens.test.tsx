@@ -152,6 +152,32 @@ describe('S-10 Orders', () => {
     }
   });
 
+  it('B-114: at AX3 (iOS) the search + filter chips sit INSIDE the list (scroll away), at default size they stay above it', async () => {
+    const RN = jest.requireActual('react-native') as typeof import('react-native');
+    const listHeader = (r: Awaited<ReturnType<typeof render>>) => {
+      const node = r.container.queryAll((i) => i.type === 'Text' && /^#3416/.test(textOf(i.toJSON())))[0];
+      let f = node.unstable_fiber as { memoizedProps?: Record<string, unknown>; return?: unknown } | null;
+      while (f) {
+        if (f.memoizedProps && 'keyExtractor' in f.memoizedProps && Array.isArray(f.memoizedProps.data)) return f.memoizedProps.ListHeaderComponent;
+        f = (f.return as typeof f) ?? null;
+      }
+      throw new Error('no list');
+    };
+    const dims = jest.spyOn(RN, 'useWindowDimensions').mockReturnValue({ width: 375, height: 667, fontScale: 2.35, scale: 2 });
+    try {
+      const big = await render(<OrdersScreen />);
+      expect(listHeader(big)).toBeDefined();
+      expect(labels(big)).toContain('Search order # or listing');
+      await unmountAll();
+      dims.mockReturnValue({ width: 375, height: 667, fontScale: 1, scale: 2 });
+      const normal = await render(<OrdersScreen />);
+      expect(listHeader(normal)).toBeUndefined();
+      expect(labels(normal)).toContain('Search order # or listing');
+    } finally {
+      dims.mockRestore();
+    }
+  });
+
   it('filter chip "Offsite Ads" and search', async () => {
     const r = await render(<OrdersScreen />);
     await press(r, 'Offsite Ads');
