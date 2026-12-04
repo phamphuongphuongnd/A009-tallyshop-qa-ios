@@ -85,6 +85,10 @@ name: 11_backup
       - waitForAnimationToEnd:
           timeout: 5000
       - takeScreenshot: ${LANE}_11f_folder_picker
+      # Run 11 (SE, loaded runner): the folder picker was a blank white sheet for more than a minute (see flow 08).
+      - extendedWaitUntil:
+          visible: "Browse|Cancel"
+          timeout: 150000
       - tapOn:
           text: "Browse"
           optional: true
@@ -98,6 +102,9 @@ name: 11_backup
           when:
             true: ${LANE.startsWith('se')}
           commands:
+            - extendedWaitUntil:
+                visible: "Open"
+                timeout: 60000
             - tapOn: "Open"
       - runFlow:
           when:

@@ -139,12 +139,13 @@ name: 09_report_pdf
 # Timing for B-112: the time from the Export tap to the share sheet = tapOn + this wait (commands.json "duration").
 # The PDF is made by expo-print's WebView: on the CI runner its first WebContent start took 34-45 s (runs 8, 9; 3.7 s in
 # run 7) - the "Creating ..." spinner is that wait, not a hang. The sheet follows as soon as the file exists.
+# Run 11 (AX3): the CSV sheet shows only its top rows ("Preview / More / View More"): none of the PDF texts is on screen.
 - runFlow:
     when:
       true: ${LANE.startsWith('se')}
     commands:
       - extendedWaitUntil:
-          visible: ".*Copy.*|.*Save to Files.*|.*PDF Document.*|.*CSV Document.*|.*Tallyshop-backup.*"
+          visible: ".*Copy.*|.*Save to Files.*|.*PDF Document.*|.*CSV Document.*|.*Tallyshop-backup.*|.*View More.*|.*Comma.*"
           timeout: 150000
 - waitForAnimationToEnd:
     timeout: 3000

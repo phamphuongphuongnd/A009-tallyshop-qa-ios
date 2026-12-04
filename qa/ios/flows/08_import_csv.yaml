@@ -103,6 +103,27 @@ name: 08_import_csv
       - tapOn:
           text: "Open"
           optional: true
+      # Run 11 (SE, loaded runner): the picker kept grey placeholders instead of thumbnails and ignored the taps. Tap the
+      # file again (up to 4 times) until the preview shows.
+      - repeat:
+          while:
+            notVisible: ".*already in Tallyshop.*|Nothing new to import.*|.*new order.*|.*can't be read.*"
+          times: 4
+          commands:
+            - runFlow:
+                when:
+                  visible: "willow-wick-order-items-2026-11.*"
+                commands:
+                  - tapOn: ".*order-items-2026-11.*"
+                  - waitForAnimationToEnd:
+                      timeout: 5000
+            - tapOn:
+                text: "Open"
+                optional: true
+            - extendedWaitUntil:
+                visible: ".*already in Tallyshop.*|Nothing new to import.*|.*new order.*|.*can't be read.*"
+                timeout: 15000
+                optional: true
       - extendedWaitUntil:
           visible: ".*already in Tallyshop.*|Nothing new to import.*|.*new order.*|.*can't be read.*"
           timeout: 30000
