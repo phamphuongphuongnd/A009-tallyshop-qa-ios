@@ -117,6 +117,15 @@ name: 08_import_csv
                   - tapOn: ".*order-items-2026-11.*"
                   - waitForAnimationToEnd:
                       timeout: 5000
+                  # Run 12 (SE): eight single taps on the file did nothing although the thumbnails were loaded (the iPad
+                  # lane opens it with a double tap): double-tap the file when the picker is still there.
+                  - runFlow:
+                      when:
+                        visible: "willow-wick-order-items-2026-11.*"
+                      commands:
+                        - doubleTapOn: ".*order-items-2026-11.*"
+                        - waitForAnimationToEnd:
+                            timeout: 5000
             - tapOn:
                 text: "Open"
                 optional: true

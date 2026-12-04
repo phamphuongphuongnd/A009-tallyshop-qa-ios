@@ -118,6 +118,12 @@ name: 09_report_pdf
           env:
             T: "CSV.*orders.*"
             DIR: up
+      # Run 12 (AX3): the loop stops as soon as the row shows, at the very top edge (the tap at y=43 hit the status bar,
+      # the format stayed PDF and a second PDF was exported). One more swipe brings the row into the middle.
+      - swipe:
+          start: 50%, 56%
+          end: 50%, 86%
+          duration: 500
 # iPhone SE: the page is scrolled down to Export; the format choices are above it.
 - runFlow:
     when:
@@ -130,6 +136,7 @@ name: 09_report_pdf
           timeout: 40000
           visibilityPercentage: 20
 - tapOn: "CSV.*orders.*"
+- takeScreenshot: ${LANE}_09e0_csv_selected
 - scrollUntilVisible:
     element:
       text: "Export"
