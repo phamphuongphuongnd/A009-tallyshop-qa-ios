@@ -5,6 +5,7 @@
  * After it closes, a beat before anything else is presented (iOS can't present over a view controller still leaving).
  * Pure: the phone's parts come in as ports (./sharePorts.ts), so Jest runs it.
  */
+import { withLockSuspended } from '@/lock/controller';
 import { settleModals } from '@/lock/settle';
 
 export interface ShareOptions {
@@ -28,8 +29,16 @@ export interface SharePorts {
 /** B-116: our iOS sheet is tried this many times, with these pauses before tries 2 and 3, before expo-sharing's is used. */
 export const IOS_SHARE_RETRY_MS = [1200, 2500];
 
-/** true = the sheet was shown and closed (NOT that the file was saved); false = this device has no share sheet. */
-export async function shareLocalFile(ports: SharePorts, uri: string, options: ShareOptions): Promise<boolean> {
+/**
+ * true = the sheet was shown and closed (NOT that the file was saved); false = this device has no share sheet.
+ * The share sheet never counts as leaving the app for App lock (B-41: Reports → Export → BACK locked at "Immediately"),
+ * whoever calls this (S-23 backup, S-21 reports).
+ */
+export function shareLocalFile(ports: SharePorts, uri: string, options: ShareOptions): Promise<boolean> {
+  return withLockSuspended(() => shareUnsuspended(ports, uri, options));
+}
+
+async function shareUnsuspended(ports: SharePorts, uri: string, options: ShareOptions): Promise<boolean> {
   const settle = ports.settle ?? settleModals;
   const pause = ports.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   if (ports.isIos && ports.iosShare) {

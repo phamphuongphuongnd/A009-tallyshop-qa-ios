@@ -69,6 +69,8 @@ export function awayMs(from: ClockReading, to: ClockReading): number {
   const wall = to.wall - from.wall;
   if (wall < 0) return Infinity;
   const mono = from.mono != null && to.mono != null ? to.mono - from.mono : 0;
+  // A monotonic clock never goes back inside one process; if it did (counter reset), nothing about the time away is known.
+  if (mono < 0) return Infinity;
   return Math.max(wall, mono);
 }
 

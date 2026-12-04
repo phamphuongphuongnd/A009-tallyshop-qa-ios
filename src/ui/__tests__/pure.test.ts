@@ -7,7 +7,7 @@ import {
   parsePercent,
 } from '../fieldInput';
 import { clampIso, dateToIso, isoToDate, rangeOrderError } from '../dates';
-import { formatDate, formatMoney, formatMonth, formatPercent, formatRoas, moneyA11y } from '../format';
+import { WORD_JOINER, formatDate, glueSign, formatMoney, formatMonth, formatPercent, formatRoas, moneyA11y } from '../format';
 import { atLeastScale, headerScrollsWithList, segmentsStacked, stackRows, statColumns } from '../layout';
 import { roasScale } from '../RoasBar';
 import { TAB_LABEL_MIN, TAB_LABEL_SIDE, estimateWidestAtBase, tabBarHeight, tabLabelFont } from '../tabLabel';
@@ -21,6 +21,14 @@ describe('format (Money.md)', () => {
     expect(formatMoney(5)).toBe('$0.05');
     expect(formatMoney(19417)).toBe('$194.17');
     expect(moneyA11y(-5021)).toBe('minus $50.21');
+  });
+  // B-39: "After labor −" / "$1.59" — a line break must not separate the minus from the amount.
+  it('glueSign keeps the minus on the number (word joiner), leaves plain amounts alone', () => {
+    expect(glueSign(formatMoney(-159))).toBe(`−${WORD_JOINER}$1.59`);
+    expect(glueSign(formatPercent(-4.2))).toBe(`−${WORD_JOINER}4.2%`);
+    expect(glueSign(formatMoney(159))).toBe('$1.59');
+    expect(glueSign('After labor − tax')).toBe('After labor − tax');
+    expect(glueSign(formatMoney(-159)).replace(WORD_JOINER, '')).toBe(formatMoney(-159));
   });
   it('ROAS two decimals with ×, — when missing', () => {
     expect(formatRoas(1.9)).toBe('1.90×');

@@ -1,7 +1,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { errText } from '@/features/shops/components/errors';
 import { FormHeader, FormScreen, Pair, useFieldScroll, useLeaveAfterSave } from '@/features/shops/components/layout';
@@ -9,6 +9,8 @@ import { themeShopColor } from '@/features/shell';
 import { sameForm, type FieldError } from '@/features/shops/logic/common';
 import { files } from '@/files';
 import { t } from '@/i18n';
+import { withLockSuspended } from '@/lock/controller';
+import { openOutsideApp } from '@/lock/external';
 import { parseId, routes } from '@/routes';
 import { router } from '@/services/router';
 import { useShopAndPeriod } from '@/state';
@@ -175,13 +177,25 @@ function ListingEditor({
     void finish();
   };
 
-  const pickPhoto = async (camera: boolean) => {
-    const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return;
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1, allowsEditing: true, aspect: [1, 1] };
-    const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-    if (!res.canceled && res.assets?.[0]) set('photo', { uri: res.assets[0].uri });
-  };
+  const pickPhoto = (camera: boolean) =>
+    // The permission dialog, camera and photo picker are system screens: App lock stays off while they are open (B-41).
+    withLockSuspended(async () => {
+      const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        // B-38: never silent. Refused once or blocked for good (Android stops asking after the 2nd refusal), the way out
+        // is the phone's Settings page for this app.
+        showSnackbar({
+          message: t(camera ? 'listings:s08.cameraOff' : 'listings:s08.libraryOff'),
+          actionLabel: t('listings:s08.openSettings'),
+          onAction: () => void openOutsideApp(() => Linking.openSettings()).catch(() => {}),
+          duration: 8000,
+        });
+        return;
+      }
+      const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1, allowsEditing: true, aspect: [1, 1] };
+      const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+      if (!res.canceled && res.assets?.[0]) set('photo', { uri: res.assets[0].uri });
+    });
   const photoUri = form.photo === 'remove' ? null : form.photo ? form.photo.uri : photoPath ? files.uri(photoPath) : null;
 
   const removeVariation = (key: string) => {

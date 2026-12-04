@@ -85,9 +85,16 @@ name: 09_report_pdf
     commands:
       - assertVisible: ".*tallyshop-willow-wick-2026.*|.*PDF Document.*|Save to Files|Copy"
 # The share sheet has no Close button: dismiss it by tapping the area above it (iPad: popover dismiss region).
-- tapOn:
-    text: "dismiss popup"
-    optional: true
+# Run 13 (AX3): "dismiss popup" exists on the iPhone sheet too and its centre is INSIDE the sheet - the tap hit the
+# sheet's "Preview" app and the system Preview opened minutes later (runs 10-13: "Preview" in front of the app). Only the
+# iPad popover needs it.
+- runFlow:
+    when:
+      true: ${LANE.startsWith('ipad')}
+    commands:
+      - tapOn:
+          text: "dismiss popup"
+          optional: true
 - runFlow:
     when:
       true: ${LANE.startsWith('se')}
@@ -157,9 +164,16 @@ name: 09_report_pdf
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_09e_csv_share
-- tapOn:
-    text: "dismiss popup"
-    optional: true
+# Run 13 (AX3): "dismiss popup" exists on the iPhone sheet too and its centre is INSIDE the sheet - the tap hit the
+# sheet's "Preview" app and the system Preview opened minutes later (runs 10-13: "Preview" in front of the app). Only the
+# iPad popover needs it.
+- runFlow:
+    when:
+      true: ${LANE.startsWith('ipad')}
+    commands:
+      - tapOn:
+          text: "dismiss popup"
+          optional: true
 - runFlow:
     when:
       true: ${LANE.startsWith('se')}

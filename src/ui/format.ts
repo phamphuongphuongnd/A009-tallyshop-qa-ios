@@ -7,6 +7,16 @@
 /** True minus sign (U+2212), as the mockup prints "−$50.21". */
 export const MINUS = '−';
 
+/** Word joiner (U+2060): zero width, forbids a line break on either side. */
+export const WORD_JOINER = String.fromCharCode(0x2060);
+
+/**
+ * Keep the sign glued to the amount when a line wraps ("After labor −" / "$1.59" on two lines, Android 200 %, A009 B-39):
+ * Android's line breaker may break after "−". Only for amounts shown inside running text; the text content of
+ * `formatMoney` itself stays plain.
+ */
+export const glueSign = (s: string) => s.replace(/−(?=[$\d])/g, `${MINUS}${WORD_JOINER}`);
+
 const commas = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 /** 123456 → "$1,234.56"; -5021 → "−$50.21"; 0 → "$0.00". */

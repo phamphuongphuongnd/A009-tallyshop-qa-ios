@@ -35,13 +35,19 @@ export function autoBackupDue(s: Pick<AppSettings, 'autoBackup' | 'backupFolderU
   return now.getTime() - new Date(s.lastBackupAt).getTime() >= AUTO_INTERVAL_DAYS * DAY_MS - 60 * 60 * 1000;
 }
 
-/** Our backup files beyond the newest `keep` (other files in the folder are never touched). */
-export function filesToPrune(names: readonly string[], keep: number = AUTO_KEEP): string[] {
-  return names
-    .filter((n) => BACKUP_NAME_PATTERN.test(n))
+/**
+ * Our backup files beyond the newest `keep` (other files in the folder are never touched). "Newest" is by name (the
+ * date in it); `justWritten` is the file we have just saved and is never returned, even if the phone clock went back
+ * and its name sorts oldest (B-37) — it takes one of the `keep` places and the rest are the newest others by name.
+ */
+export function filesToPrune(names: readonly string[], keep: number = AUTO_KEEP, justWritten?: string): string[] {
+  const ours = names.filter((n) => BACKUP_NAME_PATTERN.test(n));
+  const protectedHere = justWritten !== undefined && ours.includes(justWritten);
+  const others = protectedHere ? ours.filter((n) => n !== justWritten) : ours;
+  return others
     .sort()
     .reverse()
-    .slice(keep);
+    .slice(protectedHere ? Math.max(0, keep - 1) : keep);
 }
 
 export type AutoResult = 'off' | 'not_due' | 'no_password' | 'done' | 'failed';
@@ -66,7 +72,7 @@ export async function runAutoBackup(
     await port.write(made.fileName, made.bytes);
     recordBackup(deps.db, made);
     try {
-      for (const old of filesToPrune(await port.list())) await port.remove(old);
+      for (const old of filesToPrune(await port.list(), AUTO_KEEP, made.fileName)) await port.remove(old);
     } catch {
       // Pruning is best effort; the new file is saved.
     }

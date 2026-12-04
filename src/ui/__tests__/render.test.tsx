@@ -133,7 +133,7 @@ describe.each<'light' | 'dark'>(['light', 'dark'])('UI kit renders — %s', (sch
     expect(labels(r.container.toJSON())).toEqual(expect.arrayContaining(['Shop: Import Test', 'Period: Nov 2026', 'Overview', 'Payouts']));
   });
 
-  it('B-109: compact ReminderCard — one line + text action, capped scale, full text as label', async () => {
+  it('B-109/B-39: compact ReminderCard — text wraps in full (no "…"), text action under it, capped scale, full text as label', async () => {
     const r = await render(
       <>
         <ReminderCard text="No ad spend entered for Nov 17–30" action="Add ad spend" onAction={() => {}} onDismiss={() => {}} compact />
@@ -150,8 +150,12 @@ describe.each<'light' | 'dark'>(['light', 'dark'])('UI kit renders — %s', (sch
       (x.children ?? []).forEach(walk);
     };
     walk(json);
-    const line = flatNodes.find((n) => n.type === 'Text' && n.text === 'No ad spend entered for Nov 17–30' && n.props.numberOfLines === 1)!;
+    // The compact one is the Text with the capped scale; the regular one has no cap.
+    const line = flatNodes.find((n) => n.type === 'Text' && n.text === 'No ad spend entered for Nov 17–30' && n.props.maxFontSizeMultiplier === 1.3)!;
     expect(line.props).toMatchObject({ maxFontSizeMultiplier: 1.3, accessibilityLabel: 'No ad spend entered for Nov 17–30' });
+    // B-39: Android 200 % cut it to "No ad spend entere…" — the whole text must wrap, never be truncated.
+    expect(line.props.numberOfLines).toBeUndefined();
+    expect(line.props.ellipsizeMode).toBeUndefined();
     const buttons = flatNodes.filter((n) => n.props.accessibilityRole === 'button' && n.props.accessibilityLabel === 'Add ad spend');
     expect(buttons).toHaveLength(2);
   });

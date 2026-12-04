@@ -5,6 +5,7 @@ import { addDatabaseChangeListener } from 'expo-sqlite';
 import { useContext, useEffect, useReducer, useRef, type DependencyList } from 'react';
 
 import type { TableName } from './repos/data';
+import { clearSettingsCache } from './repos/settings';
 
 /** SQLite tables a live query can depend on (names as in schema.ts). */
 export type LiveTable = TableName;
@@ -29,6 +30,7 @@ function flush() {
 
 /** Record a change by hand (tests, or writes made on another connection). */
 export function markTablesChanged(tables: readonly string[]) {
+  if (tables.includes('settings')) clearSettingsCache();
   tables.forEach((t) => pending.add(t));
   timer ??= setTimeout(flush, 16);
 }

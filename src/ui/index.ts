@@ -66,10 +66,11 @@ export {
 } from './Overlays';
 export { LockScreen, type UnlockMethod } from './LockScreen';
 export { SheetRoute } from './SheetRoute';
+export { useSoftSheetGuard, type SoftSheetGuardOptions } from './softSheetGuard';
 export { SHEET_FULL_FONT_SCALE, sheetRouteOptions, type SheetRouteOptions } from './sheetOptions';
 export { KeyboardDoneBar, isNumericKeyboardType, setNumericKeypad, useKeyboardShown, useNumericKeypad } from './keyboardBar';
 export { Content } from './Content';
-export { MINUS, formatDate, formatMoney, formatMonth, formatPercent, formatRoas, moneyA11y, monthName } from './format';
+export { MINUS, WORD_JOINER, formatDate, glueSign, formatMoney, formatMonth, formatPercent, formatRoas, moneyA11y, monthName } from './format';
 export {
   MAX_CENTS,
   cleanDecimalTyping,

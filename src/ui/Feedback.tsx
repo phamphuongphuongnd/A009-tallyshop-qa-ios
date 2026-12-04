@@ -70,9 +70,9 @@ export function ReminderCard({
   onAction?: () => void;
   onDismiss?: () => void;
   /**
-   * Large-text layout (B-109, iOS AX3: the card filled the screen): the text stops growing at ×1.3 and stays on one
-   * line ("…" when long — the full text is the card's accessibilityLabel), the action sits beside it as a text link
-   * instead of a button under it. Overview passes `compact` from 130 % text.
+   * Large-text layout (B-109, iOS AX3: the card filled the screen): the text stops growing at ×1.3 and the action is a
+   * text link under it instead of a button. The text wraps in full — a "…" cut away the date range on Android at
+   * 200 % (A009 B-39); the ✕ stays beside the text. Overview and Ads pass `compact` from 130 % text.
    */
   compact?: boolean;
 }) {
@@ -82,10 +82,16 @@ export function ReminderCard({
       <Card variant="warn" style={styles.compact}>
         <View style={styles.remindCompact} accessible={!action} accessibilityLabel={action ? undefined : text}>
           <Icon color={colors.warnInk} size={18} strokeWidth={2} />
-          <Txt variant="label" numberOfLines={1} maxFontSizeMultiplier={COMPACT_MAX_SCALE} accessibilityLabel={text} style={styles.flex1}>
-            {text}
-          </Txt>
-          {action ? <TextButton label={action} size="sm" maxFontSizeMultiplier={COMPACT_MAX_SCALE} onPress={onAction} /> : null}
+          <View style={styles.compactBody}>
+            <Txt variant="label" maxFontSizeMultiplier={COMPACT_MAX_SCALE} accessibilityLabel={text}>
+              {text}
+            </Txt>
+            {action ? (
+              <View style={styles.compactAction}>
+                <TextButton label={action} size="sm" maxFontSizeMultiplier={COMPACT_MAX_SCALE} onPress={onAction} />
+              </View>
+            ) : null}
+          </View>
           {onDismiss ? <IconButton icon={IconClose} color={colors.inkMuted} accessibilityLabel={t('ui:feedback.dismiss')} onPress={onDismiss} /> : null}
         </View>
       </Card>
@@ -185,6 +191,8 @@ const styles = StyleSheet.create({
   remindIc: { paddingTop: 1 },
   compact: { paddingVertical: 4 },
   remindCompact: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  compactBody: { flex: 1, minWidth: 0 },
+  compactAction: { alignSelf: 'flex-start' },
   remindX: { marginTop: -12, marginRight: -12 },
   remindBtn: { marginTop: 8 },
   grow: { flex: 1, minWidth: 0 },

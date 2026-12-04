@@ -37,15 +37,19 @@ export interface DepositFormProps {
    */
   submitRef?: { current: (() => void) | null };
   onDuplicateChange?: (duplicate: boolean) => void;
+  /** Start from these values instead of `initial` (the draft "Restore" brings back, B-45); dirty is then judged against `initial`. */
+  draft?: DepositFormValues | null;
+  /** Every change of the values (the screen keeps them for a draft). */
+  onValuesChange?: (values: DepositFormValues) => void;
 }
 
 const same = (a: DepositFormValues, b: DepositFormValues) =>
   a.shopId === b.shopId && a.depositDate === b.depositDate && a.amountCents === b.amountCents && a.note.trim() === b.note.trim();
 
-export function DepositForm({ initial, editing, shops, onSave, onDelete, onDirtyChange, submitRef, onDuplicateChange }: DepositFormProps) {
+export function DepositForm({ initial, editing, shops, onSave, onDelete, onDirtyChange, submitRef, onDuplicateChange, draft, onValuesChange }: DepositFormProps) {
   const { colors } = useTheme();
   const { stacked } = useLayoutInfo();
-  const [values, setValues] = useState(initial);
+  const [values, setValues] = useState(draft ?? initial);
   const [errors, setErrors] = useState<DepositErrors>({});
   const [duplicate, setDuplicate] = useState<string | null>(null);
   // The header's Save calls the latest `save` (fresh values); an effect, not a render-time write.
@@ -69,6 +73,7 @@ export function DepositForm({ initial, editing, shops, onSave, onDelete, onDirty
     if ('amountCents' in patch) setErrors((e) => ({ ...e, amount: undefined }));
     if ('depositDate' in patch) setErrors((e) => ({ ...e, date: undefined }));
     onDirtyChange?.(!same(next, initial));
+    onValuesChange?.(next);
   };
 
   const save = () => {

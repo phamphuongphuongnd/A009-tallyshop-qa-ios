@@ -86,7 +86,7 @@ const memos = new WeakMap<EngineModel, LruCache<unknown>>();
 export function memoForModel<T>(model: EngineModel, key: string, make: () => T): T {
   let c = memos.get(model);
   if (!c) {
-    c = new LruCache<unknown>(16);
+    c = new LruCache<unknown>(32);
     memos.set(model, c);
   }
   return c.get(key, make) as T;

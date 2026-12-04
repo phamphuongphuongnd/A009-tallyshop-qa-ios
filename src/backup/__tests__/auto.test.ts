@@ -75,6 +75,31 @@ describe('weekly automatic backup', () => {
   it('prunes by name only', () => {
     expect(filesToPrune(['a.txt', 'Tallyshop-backup-2026-01-01-0000.tallyshop'], 0)).toEqual(['Tallyshop-backup-2026-01-01-0000.tallyshop']);
   });
+
+  // B-37: the phone clock went back, so the file just written has the "oldest" name — it must never be the one deleted.
+  it('never prunes the file just written, even when its name sorts oldest (clock went back)', () => {
+    const fresh = 'Tallyshop-backup-2026-12-04-0900.tallyshop';
+    const names = ['Tallyshop-backup-2026-12-12-0900.tallyshop', 'Tallyshop-backup-2026-12-21-0900.tallyshop', 'Tallyshop-backup-2027-01-08-0900.tallyshop', fresh];
+    expect(filesToPrune(names, 3, fresh).sort()).toEqual(['Tallyshop-backup-2026-12-12-0900.tallyshop']);
+    // Without the protected name the old behaviour (newest names win) is unchanged.
+    expect(filesToPrune(names, 3)).toEqual([fresh]);
+    // Normal order: protected file is the newest, still keeps 3 in total.
+    const normal = ['Tallyshop-backup-2026-11-01-0900.tallyshop', 'Tallyshop-backup-2026-11-08-0900.tallyshop', 'Tallyshop-backup-2026-11-15-0900.tallyshop', 'Tallyshop-backup-2026-12-20-0900.tallyshop'];
+    expect(filesToPrune(normal, 3, 'Tallyshop-backup-2026-12-20-0900.tallyshop')).toEqual(['Tallyshop-backup-2026-11-01-0900.tallyshop']);
+    // Protected name not in the listing (provider renamed it): nothing extra is spared.
+    expect(filesToPrune(normal, 3, 'Tallyshop-backup-2099-01-01-0000.tallyshop')).toEqual(['Tallyshop-backup-2026-11-01-0900.tallyshop']);
+  });
+
+  it('runAutoBackup keeps the new file when the folder holds future-dated backups', async () => {
+    const { db, folder, deps } = await setup();
+    updateSettings(db, { autoBackup: 'weekly', backupFolderUri: 'content://tree/x' });
+    for (const n of ['Tallyshop-backup-2027-01-08-0900.tallyshop', 'Tallyshop-backup-2027-01-21-0900.tallyshop', 'Tallyshop-backup-2027-02-02-0900.tallyshop'])
+      folder.files.set(n, bytes('future'));
+    expect(await runAutoBackup(deps, () => folder.port)).toBe('done');
+    const names = [...folder.files.keys()];
+    expect(names).toHaveLength(3);
+    expect(names.some((n) => /^Tallyshop-backup-2026-12-20-\d{4}\.tallyshop$/.test(n))).toBe(true);
+  });
 });
 
 describe('30-day reminder', () => {

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SheetSurface, useDiscardGuard } from './Overlays';
+import { SheetSurface, useDiscardGuard, type DiscardGuardOptions } from './Overlays';
 import { IS_IOS } from './platform';
 
 /**
@@ -22,6 +22,8 @@ export function SheetRoute({
   primary,
   action,
   dirty,
+  guard,
+  overlay,
   footer,
   children,
 }: {
@@ -33,6 +35,10 @@ export function SheetRoute({
   action?: { label: string; onPress: () => void };
   /** Pass to guard leaving with unsaved changes (needs the router). */
   dirty?: boolean;
+  /** Extra guard options (B-45 `sticky` for native formSheet routes that are dismissed by swipe). */
+  guard?: DiscardGuardOptions;
+  /** Rendered next to the guard's dialog, outside the scrolling content (e.g. `useSoftSheetGuard().node`). */
+  overlay?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
 }) {
@@ -51,13 +57,14 @@ export function SheetRoute({
           {children}
         </ScrollView>
       </SheetSurface>
-      {dirty !== undefined ? <DiscardGuard dirty={dirty} /> : null}
+      {dirty !== undefined ? <DiscardGuard dirty={dirty} opts={guard} /> : null}
+      {overlay}
     </KeyboardAvoidingView>
   );
 }
 
-function DiscardGuard({ dirty }: { dirty: boolean }) {
-  return useDiscardGuard(dirty);
+function DiscardGuard({ dirty, opts }: { dirty: boolean; opts?: DiscardGuardOptions }) {
+  return useDiscardGuard(dirty, undefined, opts);
 }
 
 const styles = StyleSheet.create({

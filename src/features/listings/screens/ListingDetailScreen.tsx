@@ -30,6 +30,7 @@ import {
   Waterfall,
   formatMoney,
   formatPercent,
+  glueSign,
 } from '@/ui';
 
 import { formatDayMonth } from '../../period/format';
@@ -299,8 +300,8 @@ function Row({ lite, ...p }: ComponentProps<typeof ListRow> & { lite: boolean })
 function Hero({ d, noRoas }: { d: ListingDetail; noRoas?: boolean }) {
   const { colors } = useTheme();
   const parts = [
-    d.hero.marginPct === null ? null : { label: t('profit:s07.marginLabel'), value: formatPercent(d.hero.marginPct), neg: d.hero.marginPct < 0 },
-    d.hero.afterLaborCents === null ? null : { label: t('profit:s07.afterLabor'), value: formatMoney(d.hero.afterLaborCents), neg: d.hero.afterLaborCents < 0 },
+    d.hero.marginPct === null ? null : { label: t('profit:s07.marginLabel'), value: glueSign(formatPercent(d.hero.marginPct)), neg: d.hero.marginPct < 0 },
+    d.hero.afterLaborCents === null ? null : { label: t('profit:s07.afterLabor'), value: glueSign(formatMoney(d.hero.afterLaborCents)), neg: d.hero.afterLaborCents < 0 },
   ].filter((x): x is { label: string; value: string; neg: boolean } => x !== null);
   return (
     <Card>

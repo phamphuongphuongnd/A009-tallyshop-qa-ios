@@ -5,6 +5,9 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { AppState, Linking, Platform } from 'react-native';
 
+import { withLockSuspended } from '@/lock/controller';
+import { openOutsideApp } from '@/lock/external';
+
 import type { NotificationAdapter, PermissionState } from './adapter';
 import type { TapSource, TapResponse } from './tapRouter';
 
@@ -32,7 +35,8 @@ export const expoNotifications: NotificationAdapter = {
   async requestPermission() {
     const now = await Notifications.getPermissionsAsync();
     if (now.granted || !now.canAskAgain) return toState(now);
-    return toState(await Notifications.requestPermissionsAsync());
+    // The system permission dialog is another screen: App lock stays off while it is up (B-46).
+    return toState(await withLockSuspended(() => Notifications.requestPermissionsAsync()));
   },
   async schedule(n) {
     await Notifications.scheduleNotificationAsync({
@@ -93,5 +97,5 @@ export function nativeTapSource(): TapSource {
 
 /** Permission was refused for good: the phone's settings page for this app. */
 export function openNotificationSettings(): Promise<void> {
-  return Linking.openSettings();
+  return openOutsideApp(() => Linking.openSettings());
 }

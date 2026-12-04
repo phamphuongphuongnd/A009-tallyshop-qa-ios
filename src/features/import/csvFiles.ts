@@ -5,6 +5,7 @@
  */
 import { readEtsyCsv, type CsvKind, type CsvReadFailure, type DepositsRead, type OrderItemsRead, type OrdersRead } from '@/csv';
 import { t } from '@/i18n';
+import { withLockSuspended } from '@/lock/controller';
 
 import { importTrace, nowMs, traced } from './perfTrace';
 
@@ -60,7 +61,8 @@ export async function chooseCsvFile(source: CsvFileSource, kind: CsvKind): Promi
   let file: PickedFile | null;
   const t0 = nowMs();
   try {
-    file = await source.pick();
+    // The system picker is not leaving the app: App lock stays off while it is open (B-41).
+    file = await withLockSuspended(() => source.pick());
     importTrace('pick', { ms: nowMs() - t0 });
   } catch {
     return { status: 'error', message: t('orders:s14a.errors.cantOpen') };

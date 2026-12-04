@@ -53,8 +53,30 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 type Key = keyof AppSettings;
 
+/**
+ * 5C (B-20): the cold start reads settings ~15 times (shop and period choice of every tab, dismissed cards, reminders, backup
+ * card…), each one a full table read + JSON clone (≈ 5 ms on the A13). The last read is kept for the same connection until a
+ * write: `updateSettings` clears it at once, and so does `markTablesChanged('settings')` (restore, change events).
+ */
+let cache: { db: AppDb; value: AppSettings } | null = null;
+
+export function clearSettingsCache(): void {
+  cache = null;
+}
+
+/** A copy, so a caller changing what it got cannot change the cached value. */
+function copyOf(s: AppSettings): AppSettings {
+  return {
+    ...s,
+    reminders: { ...s.reminders },
+    period: s.period ? { ...s.period } : null,
+    dismissedCards: { ...s.dismissedCards },
+  };
+}
+
 /** All settings, defaults filled in for keys never written (and for a value that fails to parse). */
 export function getSettings(db: AppDb): AppSettings {
+  if (cache && cache.db === db) return copyOf(cache.value);
   const out: AppSettings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   for (const row of db.select().from(settings).all()) {
     if (!(row.key in DEFAULT_SETTINGS)) continue;
@@ -64,7 +86,8 @@ export function getSettings(db: AppDb): AppSettings {
       // Keep the default.
     }
   }
-  return out;
+  cache = { db, value: out };
+  return copyOf(out);
 }
 
 export function getSetting<K extends Key>(db: AppDb, key: K): AppSettings[K] {
@@ -73,11 +96,16 @@ export function getSetting<K extends Key>(db: AppDb, key: K): AppSettings[K] {
 
 /** Writes only the keys given (whole value per key: pass the full `reminders` object). */
 export function updateSettings(db: AppDb, patch: Partial<AppSettings>): void {
-  db.transaction((tx) => {
-    for (const [key, value] of Object.entries(patch)) {
-      if (value === undefined) continue;
-      const json = JSON.stringify(value);
-      tx.insert(settings).values({ key, value: json }).onConflictDoUpdate({ target: settings.key, set: { value: json } }).run();
-    }
-  });
+  cache = null;
+  try {
+    db.transaction((tx) => {
+      for (const [key, value] of Object.entries(patch)) {
+        if (value === undefined) continue;
+        const json = JSON.stringify(value);
+        tx.insert(settings).values({ key, value: json }).onConflictDoUpdate({ target: settings.key, set: { value: json } }).run();
+      }
+    });
+  } finally {
+    cache = null;
+  }
 }

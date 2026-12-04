@@ -4,6 +4,7 @@ import { Linking } from 'react-native';
 
 import { Page } from '@/features/settings/screens/Page';
 import { t } from '@/i18n';
+import { openOutsideApp } from '@/lock/external';
 import { routes } from '@/routes';
 import { router } from '@/services/router';
 import { useTheme } from '@/theme';
@@ -45,7 +46,7 @@ export default function GuideArticleScreen() {
             subtitle={s.url.replace(/^https:\/\//, '')}
             value={<ExternalLink color={colors.inkMuted} size={18} />}
             accessibilityHint={t('guide:s25a.opensBrowser')}
-            onPress={() => void Linking.openURL(s.url).catch(() => {})}
+            onPress={() => void openOutsideApp(() => Linking.openURL(s.url)).catch(() => {})}
           />
         ))}
       </ListGroup>

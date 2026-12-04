@@ -15,10 +15,12 @@ import { useLive } from '@/db/useLive';
 import { getSettings, type AppSettings } from '@/db/repos/settings';
 import { t } from '@/i18n';
 
+import { autoUnlockDue } from './autoUnlock';
 import { lockStore, unlockSeller, unlockWithPin } from './controller';
 import { privacyCoverVisible, type AuthCapability } from './lock';
 import { expoAuthAdapter } from './native';
 import { applyRecentsHiding, type RecentsPort } from './recents';
+import { lockTrace } from './trace';
 
 export {
   LOCK_AFTER_OPTIONS,
@@ -36,6 +38,7 @@ export {
 } from './lock';
 export { lockStore, withLockSuspended, type PinOutcome, type UnlockOutcome } from './controller';
 export { expoAuthAdapter } from './native';
+export { AUTO_UNLOCK_DELAY_MS, autoUnlockDue, autoUnlockWanted } from './autoUnlock';
 export { lockAfterLabel, lockRowSubtitle, lockSwitchLabel, unlockHint } from './text';
 
 export function useLockSettings(): Pick<AppSettings, 'appLock' | 'lockAfter' | 'appPinHash'> {
@@ -93,8 +96,19 @@ export function useAppLockGate(): { locked: boolean; pinBlockedUntil: number } {
     const sub = AppState.addEventListener('change', (s) => {
       const now = Date.now();
       const mono = monotonicNow();
+      const before = lockStore.get();
       if (s === 'background') lockStore.dispatch({ type: 'background', now, mono });
       else if (s === 'active') lockStore.dispatch({ type: 'foreground', now, mono, settings: latest.current });
+      const after = lockStore.get();
+      lockTrace(s, {
+        locked: after.locked,
+        wasLocked: before.locked,
+        suspended: after.suspended,
+        away: before.backgroundedAt == null ? null : now - before.backgroundedAt,
+        awayMono: before.backgroundedMono == null || mono == null ? null : Math.round(mono - before.backgroundedMono),
+        lockAfter: latest.current.lockAfter,
+        appLock: latest.current.appLock,
+      });
     });
     return () => sub.remove();
   }, []);
@@ -146,6 +160,9 @@ export function useLockScreen() {
   const state = useSyncExternalStore(lockStore.subscribe, lockStore.get);
   return {
     pinBlockedUntil: state.pinBlockedUntil,
+    /** B-44: whether the prompt should come up by itself on this phone (see ./autoUnlock.ts). */
+    autoUnlockDue: (cap: AuthCapability | null, ctx: { appActive: boolean; pinOpen: boolean }) =>
+      autoUnlockDue(cap, s, { locked: state.locked, ...ctx }),
     /** Unlock button: system prompt, or 'use_pin' → show the PIN pad. */
     unlock: () => unlockSeller(expoAuthAdapter, s, { prompt: t('system:lock.prompt'), cancel: t('common:actions.cancel') }),
     /** PIN pad submit. */

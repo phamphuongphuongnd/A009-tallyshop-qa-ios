@@ -172,48 +172,98 @@ function fillItem(
   r.profitBeforeAds = revenue - fees - label - r.unitCost - refundI;
 }
 
-export function computeOrder(
-  order: Order,
-  items: readonly OrderItem[],
-  refunds: readonly Refund[],
-  ctx: OrderContext,
-): OrderResult {
-  const fs = ctx.schedule ?? ZERO_SCHEDULE;
-  const n = items.length;
-  const labelEstimated = order.labelCents === null;
-  let label = labelEstimated ? 0 : (order.labelCents as number);
-  const laborOn = !!ctx.shop?.laborOn;
-  const rate = ctx.shop?.laborRateCents ?? 0;
-  const renewalEach = fs.renewalOn ? fs.renewalCents : 0;
+/**
+ * 5C (B-20 / B-40): an Order's result with the per-item lines worked out only when something reads `items` (the Listings
+ * view of a period, the ad split of a range, a report) — not for all 5,000 orders at startup, where only the order's own
+ * totals (Revenue, fees, payout, profit) are needed for Overview and Payouts. Every other field is plain data, computed
+ * eagerly exactly as before; `items` gives the same objects the eager version built.
+ */
+class LazyOrderResult implements OrderResult {
+  order: Order;
+  shopId: Id;
+  feeScheduleId: Id | null = null;
+  itemsGross = 0;
+  itemsNet = 0;
+  revenue = 0;
+  salesTax = 0;
+  orderTotal = 0;
+  txnFee = 0;
+  procFee = 0;
+  procFeeEstimated = false;
+  renewalFee = 0;
+  offsiteFee = 0;
+  etsyFees = 0;
+  label = 0;
+  labelEstimated = false;
+  unitCost = 0;
+  costMissing = false;
+  refunds: RefundResult[] = NO_REFUND_RESULTS;
+  refundAmount = 0;
+  credits = 0;
+  refundNet = 0;
+  refundDebit = 0;
+  fullyRefunded = false;
+  profitBeforeAds = 0;
+  estimatedPayout = 0;
+  labor = 0;
+  /** What `items` is built from (kept by reference: the model's own rows and lookups). */
+  private readonly rawItems: readonly OrderItem[];
+  private readonly shop: OrderContext['shop'];
+  private readonly schedule: FeeSchedule | undefined;
+  private readonly listingById: ReadonlyMap<Id, Listing>;
+  private readonly unitCosts: UnitCostLookup;
+  restocked = false;
+  private built: OrderItemResult[] | null = null;
 
-  // Pass 1: one result object per item with its own numbers (gross, cost, labor); shares are filled in below.
+  constructor(order: Order, rawItems: readonly OrderItem[], ctx: OrderContext) {
+    this.order = order;
+    this.shopId = order.shopId;
+    this.rawItems = rawItems;
+    this.shop = ctx.shop;
+    this.schedule = ctx.schedule;
+    this.listingById = ctx.listingById;
+    this.unitCosts = ctx.unitCosts;
+  }
+
+  get items(): OrderItemResult[] {
+    let b = this.built;
+    if (b === null) {
+      b = buildItems(this, this.rawItems, this.shop, this.schedule, this.listingById, this.unitCosts);
+      this.built = b;
+    }
+    return b;
+  }
+}
+
+/** The per-item lines of an Order: its own numbers, coupon split, then the order-level amounts split by item net. */
+function buildItems(
+  r: LazyOrderResult,
+  items: readonly OrderItem[],
+  shop: OrderContext['shop'],
+  schedule: FeeSchedule | undefined,
+  listingById: ReadonlyMap<Id, Listing>,
+  unitCosts: UnitCostLookup,
+): OrderItemResult[] {
+  const order = r.order;
+  const fs = schedule ?? ZERO_SCHEDULE;
+  const n = items.length;
+  const laborOn = !!shop?.laborOn;
+  const rate = shop?.laborRateCents ?? 0;
+  const renewalEach = fs.renewalOn ? fs.renewalCents : 0;
   const itemResults: OrderItemResult[] = new Array(n);
-  let itemsGross = 0;
-  let totalQty = 0;
-  let unitCost = 0;
-  let costMissing = false;
-  let labor = 0;
   for (let i = 0; i < n; i++) {
     const it = items[i];
     const qty = it.qty;
-    const gross = qty * it.unitPriceCents;
-    itemsGross += gross;
-    totalQty += qty;
-    const l = ctx.listingById.get(it.listingId);
-    if (labelEstimated && l && l.defaultLabelCents > label) label = l.defaultLabelCents;
-    const c = ctx.unitCosts.costCentsOf(it.listingId, it.variationId, order.orderDate);
+    const l = listingById.get(it.listingId);
+    const c = unitCosts.costCentsOf(it.listingId, it.variationId, order.orderDate);
     const missing = c !== c; // NaN = no cost row → $0, "Needs unit cost"
     const each = missing ? 0 : c;
-    if (missing) costMissing = true;
-    unitCost += qty * each;
-    const laborI = laborOn ? divRound((l?.laborMinutes ?? 0) * qty * rate, 60) : 0;
-    labor += laborI;
     itemResults[i] = {
       item: it,
       listingId: it.listingId,
       variationId: it.variationId,
       qty,
-      itemGross: gross,
+      itemGross: qty * it.unitPriceCents,
       couponShare: 0,
       itemNet: 0,
       revenue: 0,
@@ -228,31 +278,88 @@ export function computeOrder(
       costMissing: missing,
       refundNet: 0,
       profitBeforeAds: 0,
-      labor: laborI,
+      labor: laborOn ? divRound((l?.laborMinutes ?? 0) * qty * rate, 60) : 0,
     };
   }
 
   // Coupon split by item value, then item net.
-  let itemsNet = 0;
   let itemNet: number[] | null = null;
   if (n === 1) {
     const r0 = itemResults[0];
     r0.couponShare = order.couponCents;
     r0.itemNet = r0.itemGross - items[0].itemDiscountCents - order.couponCents;
-    itemsNet = r0.itemNet;
   } else if (n > 1) {
     const gross: number[] = new Array(n);
     for (let i = 0; i < n; i++) gross[i] = itemResults[i].itemGross;
     const coupon = allocate(order.couponCents, gross);
     itemNet = new Array(n);
     for (let i = 0; i < n; i++) {
-      const r = itemResults[i];
-      r.couponShare = coupon[i];
-      r.itemNet = r.itemGross - items[i].itemDiscountCents - coupon[i];
-      itemNet[i] = r.itemNet;
-      itemsNet += r.itemNet;
+      const x = itemResults[i];
+      x.couponShare = coupon[i];
+      x.itemNet = x.itemGross - items[i].itemDiscountCents - coupon[i];
+      itemNet[i] = x.itemNet;
     }
   }
+
+  // Split to Order items by itemNet; renewal and unit cost already sit on their line.
+  const feeTotal = r.txnFee + r.procFee + r.offsiteFee;
+  const refundTotal = r.refundNet + (r.restocked ? r.unitCost : 0);
+  if (n === 1) {
+    // One item takes every order-level amount whole (what allocate returns, without the arrays).
+    fillItem(itemResults[0], r.revenue, feeTotal, r.txnFee, r.offsiteFee, r.label, refundTotal, r.restocked);
+  } else if (n > 1) {
+    const w = itemNet as number[];
+    const buf = splitBuffer(n);
+    splitInto(r.revenue, w, n, buf, 0);
+    splitInto(feeTotal, w, n, buf, n);
+    splitInto(r.txnFee, w, n, buf, 2 * n);
+    splitInto(r.offsiteFee, w, n, buf, 3 * n);
+    splitInto(r.label, w, n, buf, 4 * n);
+    splitInto(refundTotal, w, n, buf, 5 * n);
+    for (let i = 0; i < n; i++) {
+      fillItem(itemResults[i], buf[i], buf[n + i], buf[2 * n + i], buf[3 * n + i], buf[4 * n + i], buf[5 * n + i], r.restocked);
+    }
+  }
+  return itemResults;
+}
+
+export function computeOrder(
+  order: Order,
+  items: readonly OrderItem[],
+  refunds: readonly Refund[],
+  ctx: OrderContext,
+): OrderResult {
+  const fs = ctx.schedule ?? ZERO_SCHEDULE;
+  const n = items.length;
+  const labelEstimated = order.labelCents === null;
+  let label = labelEstimated ? 0 : (order.labelCents as number);
+  const laborOn = !!ctx.shop?.laborOn;
+  const rate = ctx.shop?.laborRateCents ?? 0;
+  const renewalEach = fs.renewalOn ? fs.renewalCents : 0;
+
+  // One pass over the items: the order's gross, quantity, discounts, unit cost and labor (no object per item here).
+  let itemsGross = 0;
+  let itemDiscounts = 0;
+  let totalQty = 0;
+  let unitCost = 0;
+  let costMissing = false;
+  let labor = 0;
+  for (let i = 0; i < n; i++) {
+    const it = items[i];
+    const qty = it.qty;
+    itemsGross += qty * it.unitPriceCents;
+    itemDiscounts += it.itemDiscountCents;
+    totalQty += qty;
+    const l = ctx.listingById.get(it.listingId);
+    if (labelEstimated && l && l.defaultLabelCents > label) label = l.defaultLabelCents;
+    const c = ctx.unitCosts.costCentsOf(it.listingId, it.variationId, order.orderDate);
+    if (c !== c) costMissing = true; // NaN = no cost row → $0, "Needs unit cost"
+    else unitCost += qty * c;
+    if (laborOn) labor += divRound((l?.laborMinutes ?? 0) * qty * rate, 60);
+  }
+
+  // The coupon is split over the items but always adds up to the coupon: item net total = gross − discounts − coupon.
+  const itemsNet = n === 0 ? 0 : itemsGross - itemDiscounts - order.couponCents;
   const revenue = itemsNet + (order.shippingCents - order.shippingDiscountCents) + order.giftWrapCents;
   const orderTotal = revenue + order.salesTaxCents;
 
@@ -294,56 +401,32 @@ export function computeOrder(
     refundDebit += debit;
   }
 
-  const profitBeforeAds = revenue - etsyFees - label - unitCost - refundNet;
-  const estimatedPayout = revenue - etsyFees - (order.labelOnEtsy ? label : 0);
-
-  // Split to Order items by itemNet; renewal and unit cost already sit on their line.
-  const feeTotal = txnFee + procFee + offsiteFee;
-  const refundTotal = refundNet + (restocked ? unitCost : 0);
-  if (n === 1) {
-    // One item takes every order-level amount whole (what allocate returns, without the arrays).
-    fillItem(itemResults[0], revenue, feeTotal, txnFee, offsiteFee, label, refundTotal, restocked);
-  } else if (n > 1) {
-    const w = itemNet as number[];
-    const buf = splitBuffer(n);
-    splitInto(revenue, w, n, buf, 0);
-    splitInto(feeTotal, w, n, buf, n);
-    splitInto(txnFee, w, n, buf, 2 * n);
-    splitInto(offsiteFee, w, n, buf, 3 * n);
-    splitInto(label, w, n, buf, 4 * n);
-    splitInto(refundTotal, w, n, buf, 5 * n);
-    for (let i = 0; i < n; i++) {
-      fillItem(itemResults[i], buf[i], buf[n + i], buf[2 * n + i], buf[3 * n + i], buf[4 * n + i], buf[5 * n + i], restocked);
-    }
-  }
-  return {
-    order,
-    shopId: order.shopId,
-    feeScheduleId: ctx.schedule ? ctx.schedule.id : null,
-    itemsGross,
-    itemsNet,
-    revenue,
-    salesTax: order.salesTaxCents,
-    orderTotal,
-    txnFee,
-    procFee,
-    procFeeEstimated,
-    renewalFee,
-    offsiteFee,
-    etsyFees,
-    label,
-    labelEstimated,
-    unitCost,
-    costMissing,
-    refunds: refundResults,
-    refundAmount,
-    credits,
-    refundNet,
-    refundDebit,
-    fullyRefunded: refundAmount > 0 && refundAmount >= revenue,
-    profitBeforeAds,
-    estimatedPayout,
-    labor,
-    items: itemResults,
-  };
+  const res = new LazyOrderResult(order, items, ctx);
+  res.feeScheduleId = ctx.schedule ? ctx.schedule.id : null;
+  res.itemsGross = itemsGross;
+  res.itemsNet = itemsNet;
+  res.revenue = revenue;
+  res.salesTax = order.salesTaxCents;
+  res.orderTotal = orderTotal;
+  res.txnFee = txnFee;
+  res.procFee = procFee;
+  res.procFeeEstimated = procFeeEstimated;
+  res.renewalFee = renewalFee;
+  res.offsiteFee = offsiteFee;
+  res.etsyFees = etsyFees;
+  res.label = label;
+  res.labelEstimated = labelEstimated;
+  res.unitCost = unitCost;
+  res.costMissing = costMissing;
+  res.refunds = refundResults;
+  res.refundAmount = refundAmount;
+  res.credits = credits;
+  res.refundNet = refundNet;
+  res.refundDebit = refundDebit;
+  res.fullyRefunded = refundAmount > 0 && refundAmount >= revenue;
+  res.profitBeforeAds = revenue - etsyFees - label - unitCost - refundNet;
+  res.estimatedPayout = revenue - etsyFees - (order.labelOnEtsy ? label : 0);
+  res.labor = labor;
+  res.restocked = restocked;
+  return res;
 }

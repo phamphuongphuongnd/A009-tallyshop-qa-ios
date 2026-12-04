@@ -63,6 +63,8 @@
     "addAnother": "Add another",
     "whichShop": "Which shop?",
     "notFound": "This deposit was deleted.",
+    "draftLost": "Deposit not saved.",
+    "draftRestore": "Restore",
     "errors": {
       "date": "Enter a date.",
       "amount": "Enter an amount above $0.00."

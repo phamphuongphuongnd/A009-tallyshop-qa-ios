@@ -11,6 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SystemGates } from '@/features/onboarding/screens/SystemGates';
 import { RouterBridge } from '@/services/router';
+import { prefetchStartupModel } from '@/state/prefetch';
 import { ensureMigrated } from '@/db/migrate';
 import { hideSplash, SPLASH_FALLBACK_MS } from '@/services/splash';
 import { logStartupSummary, markStartup, STARTUP_TRACE } from '@/services/startupTrace';
@@ -125,6 +126,9 @@ function RootStack() {
   useLayoutEffect(() => {
     hideSplash();
     markStartup('frame');
+    // B-20 (5C): model + period view now, in the JS time the first frame's native mount leaves idle (not after a rAF).
+    const id = setTimeout(prefetchStartupModel, 0);
+    return () => clearTimeout(id);
   }, []);
   return (
     <View style={{ flex: 1 }} onLayout={onStackLayout}>

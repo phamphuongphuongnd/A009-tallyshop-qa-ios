@@ -157,16 +157,38 @@ export function DiscardDialog({ visible, body, onKeep, onDiscard }: { visible: b
   );
 }
 
+export interface DiscardGuardOptions {
+  /** Keep the prevention on from the first edit until `released` (see the B-45 note in the hook). */
+  sticky?: boolean;
+  /** The screen is leaving on purpose (saved / deleted): prevention off. Only with `sticky`. */
+  released?: boolean;
+}
+
 /**
  * For a form screen (full screen or a native formSheet route): while `dirty`, leaving (back, swipe, router.back)
  * asks "Discard changes?". Render the returned element.
  * A008 B-47: Discard must turn the prevention OFF before the blocked action runs again, else the dialog returns
  * forever — `repeat()` from usePreventRemove does that; `leaving` keeps it off until the screen is gone.
  */
-export function useDiscardGuard(dirty: boolean, body?: string): ReactNode {
+export function useDiscardGuard(dirty: boolean, body?: string, opts: DiscardGuardOptions = {}): ReactNode {
   const [pending, setPending] = useState<null | (() => void)>(null);
   const [leaving, setLeaving] = useState(false);
-  usePreventRemove(dirty && !leaving, ({ repeat }) => setPending(() => repeat));
+  // A009 B-45 (opt-in `sticky`, native formSheet routes): the prevention must not follow `dirty` keystroke by keystroke —
+  // a native dismissal (swipe / scrim tap) that began while it was off then met it switched on, and React Navigation
+  // logs "removed natively but didn't get removed from JS state". The first edit arms it; it stays on until we leave
+  // (`released`: saved / deleted), and a blocked leave of a form that is clean again (value typed back) goes through.
+  const [armed, setArmed] = useState(dirty);
+  if (dirty && !armed) setArmed(true);
+  const dirtyNow = useRef(dirty);
+  useEffect(() => {
+    dirtyNow.current = dirty;
+  }, [dirty]);
+  const sticky = !!opts.sticky;
+  const prevent = sticky ? armed && !opts.released : dirty;
+  usePreventRemove(prevent && !leaving, ({ repeat }) => {
+    if (sticky && !dirtyNow.current) repeat();
+    else setPending(() => repeat);
+  });
   return (
     <DiscardDialog
       visible={!!pending}
@@ -274,6 +296,41 @@ export function SheetSurface({
  * modules/system-bars.
  */
 export function Sheet({
+  visible,
+  onClose,
+  title,
+  action,
+  children,
+  footer,
+  dirty,
+  keyboardDone,
+}: {
+  visible: boolean;
+  /** Close for real (after the discard check). */
+  onClose: () => void;
+  title?: string;
+  action?: { label: string; onPress: () => void };
+  children: ReactNode;
+  /** Sticky buttons under the scrolling content. */
+  footer?: ReactNode;
+  dirty?: boolean;
+  /** iOS "Done" bar over the keyboard (default on, for number pads). Off for text fields: they have a Return key and the bar eats room (B-113). */
+  keyboardDone?: boolean;
+}) {
+  // 5C (B-20 / B-21): a closed Sheet draws nothing, so its hooks (pan gesture, keyboard measuring, Animated value, theme)
+  // wait for the first time it opens — each screen mounts several (Add menu, sort, pickers) and the gesture config alone
+  // cost ~75 ms of the cold start's first frame on the A13. After the first open it stays mounted (close animation).
+  const [opened, setOpened] = useState(visible);
+  if (visible && !opened) setOpened(true);
+  if (!opened) return null;
+  return (
+    <SheetBody visible={visible} onClose={onClose} title={title} action={action} footer={footer} dirty={dirty} keyboardDone={keyboardDone}>
+      {children}
+    </SheetBody>
+  );
+}
+
+function SheetBody({
   visible,
   onClose,
   title,

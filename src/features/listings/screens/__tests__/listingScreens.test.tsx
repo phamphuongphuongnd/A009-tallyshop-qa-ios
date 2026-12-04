@@ -1,6 +1,8 @@
 import { byLabel, byText, cleanup, db, flush, input, mockNav, press, render, resetDb, text, type } from '@/features/shops/testing/screenHarness';
 
+import * as ImagePicker from 'expo-image-picker';
 import { act } from 'react';
+import { Linking } from 'react-native';
 
 import { createListing, getListing, listListings, listUnitCosts, listVariations, unitCostOn } from '@/db/repos/listings';
 import { createOrder } from '@/db/repos/orders';
@@ -162,6 +164,35 @@ describe.each(['light', 'dark'] as const)('S-08 Listing editor — %s', (scheme)
     press(byText(r, 'Save'));
     await settle();
     expect(getListing(db, listingId)?.photoPath).toBe(`listings/${listingId}.jpg`);
+  });
+
+  // B-38: a refused camera permission used to do nothing at all (no message, no way to Settings).
+  it.each([
+    ['asked once, can ask again', true],
+    ['blocked for good (denied twice)', false],
+  ])('photo: camera refused (%s) → message + Settings button, nothing is picked', async (_n, canAskAgain) => {
+    const { listingId } = shopWithListing();
+    mockNav.params = { id: String(listingId) };
+    (ImagePicker.requestCameraPermissionsAsync as jest.Mock).mockResolvedValueOnce({ granted: false, canAskAgain });
+    const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    const r = render(<ListingEditorScreen />, scheme);
+    press(byText(r, 'Take photo'));
+    await settle();
+    expect(text(r)).toContain('Camera access is off — allow it in Settings to take a photo.');
+    expect(ImagePicker.launchCameraAsync).not.toHaveBeenCalled();
+    press(byText(r, /open settings/i));
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    openSettings.mockRestore();
+  });
+
+  it('photo: library access refused → message + Settings button', async () => {
+    const { listingId } = shopWithListing();
+    mockNav.params = { id: String(listingId) };
+    (ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock).mockResolvedValueOnce({ granted: false, canAskAgain: false });
+    const r = render(<ListingEditorScreen />, scheme);
+    press(byText(r, 'Choose photo'));
+    await settle();
+    expect(text(r)).toContain('Photo access is off — allow it in Settings to choose a photo.');
   });
 });
 

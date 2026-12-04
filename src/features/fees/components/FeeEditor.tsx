@@ -9,6 +9,7 @@ import { errText } from '@/features/shops/components/errors';
 import { Pair } from '@/features/shops/components/layout';
 import { formatShortDate, type FieldError } from '@/features/shops/logic/common';
 import { t } from '@/i18n';
+import { openOutsideApp } from '@/lock/external';
 import { ConfirmDialog, DateField, ListGroup, ListRow, MoneyField, PercentField, Switch, TextButton, Txt } from '@/ui';
 
 import { ETSY_FEES_POLICY_URL, type FeeForm } from '../logic/feeService';
@@ -76,7 +77,7 @@ export function FeeEditorFields({
         <Txt variant="caption" color="inkMuted">
           {t('listings:s20.source')}
         </Txt>
-        <TextButton size="sm" label={t('listings:s20.policy')} onPress={() => void Linking.openURL(ETSY_FEES_POLICY_URL)} />
+        <TextButton size="sm" label={t('listings:s20.policy')} onPress={() => void openOutsideApp(() => Linking.openURL(ETSY_FEES_POLICY_URL)).catch(() => {})} />
       </View>
     </>
   );

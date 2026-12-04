@@ -13,6 +13,7 @@ import { markTablesChanged } from '@/db/useLive';
 import type { AppDb } from '@/db/types';
 import { loadSampleShops } from '@/sample';
 import { ThemeProvider, type ThemePreference } from '@/theme';
+import { WORD_JOINER } from '@/ui/format';
 
 jest.mock('lucide-react-native', () => {
   const stub = () => null;
@@ -258,7 +259,10 @@ describe.each<ThemePreference>(['light', 'dark'])('S-07 Listing detail — %s', 
   it('Cedar & Smoke Nov 2026', async () => {
     await setState(ww);
     mockParams.current = { id: String(listingIdOf('Cedar')) };
-    const s = textOf(await render(<ListingDetailScreen />, scheme));
+    const raw = textOf(await render(<ListingDetailScreen />, scheme));
+    // B-39: the hero line keeps the minus glued to the number with a word joiner (invisible; no break after "−").
+    expect(raw).toContain(`Margin −${WORD_JOINER}21.4% · After labor −${WORD_JOINER}$92.21`);
+    const s = raw.split(WORD_JOINER).join('');
     for (const w of [
       'Cedar & Smoke Candle 12 oz',
       'Willow & Wick',
