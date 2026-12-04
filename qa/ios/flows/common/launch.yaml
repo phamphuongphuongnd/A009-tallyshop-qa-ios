@@ -13,6 +13,13 @@ appId: com.mandaglobalvn.tallyshop
       visible: "Get a weekly reminder.*"
     commands:
       - tapOn: "Not now"
+# Run 10 (AX3, flow 13): after a relaunch the system PDF viewer ("Preview", opened from the share sheet of flow 09) stayed in
+# front for 30 s. Its title is the report's file name, which never shows on the tabs: launch once more to bring the app back.
+- runFlow:
+    when:
+      visible: "tallyshop-willow-.*"
+    commands:
+      - launchApp
 - extendedWaitUntil:
     visible: "Overview(, tab.*)?"
     timeout: 30000

@@ -10,6 +10,7 @@ function ports(over: Partial<SharePorts> = {}) {
     available: async () => true,
     expoShare: async (uri, o) => void calls.push(`expo ${uri} ${o.mimeType} ${o.uti}`),
     settle: async (isIos) => void calls.push(`settle ${isIos}`),
+    pause: async (ms) => void calls.push(`pause ${ms}`),
     ...over,
   };
   return { p, calls };
@@ -53,10 +54,22 @@ describe('share sheet (B-111)', () => {
     expect(calls).toEqual([]);
   });
 
-  it('B-112: our sheet could not be shown (iPhone) — falls back to expo-sharing instead of waiting for ever', async () => {
+  it('B-112: our sheet could never be shown (iPhone) — after the retries, expo-sharing instead of waiting for ever', async () => {
     const { p, calls } = ports({ iosShare: async () => Promise.reject(new Error('ERR_SHARE_NOT_PRESENTED')) });
     expect(await shareLocalFile(p, 'file:///x.csv', OPTS)).toBe(true);
-    expect(calls).toEqual(['expo file:///x.csv text/csv public.comma-separated-values-text', 'settle true']);
+    expect(calls).toEqual(['pause 1200', 'pause 2500', 'expo file:///x.csv text/csv public.comma-separated-values-text', 'settle true']);
+  });
+
+  it('B-116: the first present is dropped (web view still leaving) — our sheet is tried again and expo-sharing is not used', async () => {
+    let n = 0;
+    const { p, calls } = ports({
+      iosShare: async (uri, title) => {
+        calls.push(`ios ${++n} ${uri} ${title}`);
+        if (n === 1) throw new Error('ERR_SHARE_NOT_PRESENTED');
+      },
+    });
+    expect(await shareLocalFile(p, 'file:///x.pdf', OPTS)).toBe(true);
+    expect(calls).toEqual(['ios 1 file:///x.pdf Share report', 'pause 1200', 'ios 2 file:///x.pdf Share report', 'settle true']);
   });
 
   it('an error from expo-sharing reaches the caller', async () => {

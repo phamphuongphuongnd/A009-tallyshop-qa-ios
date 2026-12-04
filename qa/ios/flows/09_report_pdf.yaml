@@ -118,6 +118,17 @@ name: 09_report_pdf
           env:
             T: "CSV.*orders.*"
             DIR: up
+# iPhone SE: the page is scrolled down to Export; the format choices are above it.
+- runFlow:
+    when:
+      true: ${!LANE.includes('ax3')}
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "CSV.*orders.*"
+          direction: UP
+          timeout: 40000
+          visibilityPercentage: 20
 - tapOn: "CSV.*orders.*"
 - scrollUntilVisible:
     element:

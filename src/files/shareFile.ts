@@ -21,19 +21,32 @@ export interface SharePorts {
   available: () => Promise<boolean>;
   expoShare: (uri: string, options: ShareOptions) => Promise<void>;
   settle?: (isIos: boolean) => Promise<void>;
+  /** Pause between two tries of our sheet (ms). Jest passes a no-op. */
+  pause?: (ms: number) => Promise<void>;
 }
+
+/** B-116: our iOS sheet is tried this many times, with these pauses before tries 2 and 3, before expo-sharing's is used. */
+export const IOS_SHARE_RETRY_MS = [1200, 2500];
 
 /** true = the sheet was shown and closed (NOT that the file was saved); false = this device has no share sheet. */
 export async function shareLocalFile(ports: SharePorts, uri: string, options: ShareOptions): Promise<boolean> {
   const settle = ports.settle ?? settleModals;
+  const pause = ports.pause ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   if (ports.isIos && ports.iosShare) {
-    try {
-      await ports.iosShare(uri, options.dialogTitle);
-      await settle(true);
-      return true;
-    } catch {
-      // B-112: our sheet could not be shown (iPhone) — expo-sharing's one is the proven way; fall through to it.
+    // B-116: right after expo-print's WebView (iPhone SE, PDF) the first present is dropped while the web view is still
+    // leaving; our sheet then reports "not shown". Try it again after a pause — expo-sharing's sheet, used as the
+    // fallback, was seen opening but never settling on iPhone (the Export button stayed on "Creating…" for ever).
+    for (let attempt = 0; attempt <= IOS_SHARE_RETRY_MS.length; attempt++) {
+      try {
+        await ports.iosShare(uri, options.dialogTitle);
+        await settle(true);
+        return true;
+      } catch {
+        // B-112: our sheet could not be shown (iPhone SE).
+        if (attempt < IOS_SHARE_RETRY_MS.length) await pause(IOS_SHARE_RETRY_MS[attempt]);
+      }
     }
+    // Last resort: expo-sharing's sheet (shown, but its promise may never settle).
   }
   if (!(await ports.available())) return false;
   await ports.expoShare(uri, options);

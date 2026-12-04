@@ -68,6 +68,8 @@ public class IosFilesModule: Module {
         guard dismissal.pending else { return }
         if let shown = activity, shown.presentingViewController != nil { return }
         dismissal.abandon()
+        // B-116: it may still appear a moment later (and the JS side tries again): never leave a stray sheet behind.
+        activity?.dismiss(animated: false)
         promise.reject("ERR_SHARE_NOT_PRESENTED", "The share sheet could not be shown")
       }
     }

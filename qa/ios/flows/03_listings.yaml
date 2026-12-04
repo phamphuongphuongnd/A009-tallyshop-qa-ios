@@ -42,6 +42,19 @@ name: 03_listings
       - waitForAnimationToEnd:
           timeout: 2000
 - tapOn: ".*Cedar & Smoke Candle 12 oz.*"
+# AX3: the title alone fills the screen; the ROAS figure is further down the detail page.
+- runFlow:
+    when:
+      true: ${LANE.includes('ax3')}
+    commands:
+      - extendedWaitUntil:
+          visible: ".*Cedar.*"
+          timeout: 10000
+      - runFlow:
+          file: common/scroll_find.yaml
+          env:
+            T: ".*1\\.90×.*"
+            DIR: down
 - extendedWaitUntil:
     visible: ".*1\\.90×.*"
     timeout: 10000
