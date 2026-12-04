@@ -67,7 +67,7 @@ export {
 export { LockScreen, type UnlockMethod } from './LockScreen';
 export { SheetRoute } from './SheetRoute';
 export { SHEET_FULL_FONT_SCALE, sheetRouteOptions, type SheetRouteOptions } from './sheetOptions';
-export { KeyboardDoneBar, useKeyboardShown } from './keyboardBar';
+export { KeyboardDoneBar, isNumericKeyboardType, setNumericKeypad, useKeyboardShown, useNumericKeypad } from './keyboardBar';
 export { Content } from './Content';
 export { MINUS, formatDate, formatMoney, formatMonth, formatPercent, formatRoas, moneyA11y, monthName } from './format';
 export {

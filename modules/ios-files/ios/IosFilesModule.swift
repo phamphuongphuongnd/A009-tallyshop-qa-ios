@@ -11,6 +11,10 @@ private final class ShareDismissal: NSObject, UIPopoverPresentationControllerDel
     onDone = nil
     done()
   }
+  /** true while nothing has settled the share promise yet. */
+  var pending: Bool { return onDone != nil }
+  /** Drops the callback without calling it (the caller settles the promise itself). */
+  func abandon() { onDone = nil }
   func popoverPresentationControllerDidDismissPopover(_ popoverPresentationController: UIPopoverPresentationController) { finish() }
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish() }
 }
@@ -36,9 +40,12 @@ public class IosFilesModule: Module {
 
     /** The share sheet for one local file; resolves when it is closed however it was closed (sent, cancelled, tapped outside). */
     AsyncFunction("shareFile") { (url: URL, title: String, promise: Promise) in
-      guard let top = self.appContext?.utilities?.currentViewController() else {
+      guard let root = self.appContext?.utilities?.currentViewController() else {
         throw NSError(domain: "IosFiles", code: 2, userInfo: [NSLocalizedDescriptionKey: "No view controller to present from"])
       }
+      // Present from the top-most view controller: presenting from one that already presents something is dropped (B-112).
+      var top: UIViewController = root
+      while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
       let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
       if !title.isEmpty { activity.title = title }
       let dismissal = ShareDismissal { [weak self] in
@@ -55,6 +62,14 @@ public class IosFilesModule: Module {
         popover.delegate = dismissal
       }
       top.present(activity, animated: true)
+      // B-112: a sheet that was never shown never closes either, so the JS side would wait for ever (iPhone SE: "Creating
+      // …pdf…" spinner, no sheet). If nothing is on screen shortly after, reject so the caller can fall back.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak activity] in
+        guard dismissal.pending else { return }
+        if let shown = activity, shown.presentingViewController != nil { return }
+        dismissal.abandon()
+        promise.reject("ERR_SHARE_NOT_PRESENTED", "The share sheet could not be shown")
+      }
     }
     .runOnQueue(.main)
 

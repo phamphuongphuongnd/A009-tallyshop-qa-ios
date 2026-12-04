@@ -15,6 +15,7 @@ import {
 } from './fieldInput';
 import { haptics } from './haptics';
 import { IconError, IconWarning } from './icons';
+import { isNumericKeyboardType, setNumericKeypad } from './keyboardBar';
 import { Txt } from './Txt';
 
 /** Forced look for the gallery; in the app focus comes from the input, error / warning from props. */
@@ -148,10 +149,12 @@ export function TextField({
           cursorColor={colors.primary}
           onFocus={(e) => {
             setFocused(true);
+            setNumericKeypad(isNumericKeyboardType(input.keyboardType));
             onFocus?.(e);
           }}
           onBlur={(e) => {
             setFocused(false);
+            setNumericKeypad(false);
             onBlur?.(e);
           }}
           style={[type.body, styles.input, { color: colors.ink, fontVariant: ['tabular-nums'] }, multiline && styles.multi]}

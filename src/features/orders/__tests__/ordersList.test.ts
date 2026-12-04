@@ -18,8 +18,12 @@ import {
   isIsoDay,
   nowLocalIso,
   orderChips,
+  buildOrderRows,
+  orderResultsNewestFirst,
   ordersListView,
+  ordersPage,
   parseMoneyInput,
+  payoutStatusByOrder,
   removeRefundWithUndo,
   todayIso,
   type OrderRow,
@@ -206,5 +210,47 @@ describe('B-19: S-10 list items', () => {
       'Nov 24',
       '1FL',
     ]);
+  });
+});
+
+describe('S-10 pages (r7: rows are built for the page on screen only)', () => {
+  const s = sampleDb();
+  const model = s.model();
+  const both = [s.ww, s.sb];
+  const results = orderResultsNewestFirst(model, both, NOV);
+  const payouts = payoutStatusByOrder(model, both);
+
+  it('the newest-first walk is the old sort: date desc, shop, order number desc (shops merged)', () => {
+    const rows = buildOrderRows(model, both, NOV);
+    expect(rows.map((r) => r.orderId)).toEqual(results.map((r) => Number(r.order.id)));
+    const sorted = [...results].sort((a, b) =>
+      a.order.orderDate !== b.order.orderDate ? (a.order.orderDate < b.order.orderDate ? 1 : -1) : Number(a.shopId) - Number(b.shopId) || Number(b.order.id) - Number(a.order.id),
+    );
+    expect(results.map((r) => r.order.id)).toEqual(sorted.map((r) => r.order.id));
+  });
+
+  it('a page = the first `limit` matches; hasMore says whether the next page has any', () => {
+    const all = ordersPage(model, { filter: 'all', query: '', limit: 1000 }, results, payouts);
+    expect(all.rows).toHaveLength(22);
+    expect(all.hasMore).toBe(false);
+    const first = ordersPage(model, { filter: 'all', query: '', limit: 5 }, results, payouts);
+    expect([first.rows.length, first.hasMore, first.totalInPeriod]).toEqual([5, true, 22]);
+    expect(first.rows.map((r) => r.orderId)).toEqual(all.rows.slice(0, 5).map((r) => r.orderId));
+    expect(ordersPage(model, { filter: 'all', query: '', limit: 22 }, results, payouts).hasMore).toBe(false);
+  });
+
+  it('filter + search + listing on the results give what filtering the rows gives', () => {
+    const rows = buildOrderRows(model, both, NOV);
+    const listingId = rows.find((r) => r.listingIds.length > 0)!.listingIds[0];
+    for (const filter of ['all', 'offsite', 'refunded', 'estLabel', 'held'] as const) {
+      for (const query of ['', 'cedar', '  CEDAR  smoke', '3406', '#34', 'zzz', '88']) {
+        for (const listing of [null, listingId]) {
+          const base = listing ? rows.filter((r) => r.listingIds.includes(listing)) : rows;
+          const want = filterOrders(base, filter, query).map((r) => r.orderId);
+          const got = ordersPage(model, { filter, query, listingId: listing, limit: Infinity }, results, payouts).rows.map((r) => r.orderId);
+          expect({ filter, query, listing, got }).toEqual({ filter, query, listing, got: want });
+        }
+      }
+    }
   });
 });

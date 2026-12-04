@@ -7,6 +7,8 @@ import 'react-native-gesture-handler/jestSetup';
 import { act } from 'react';
 import { DeviceEventEmitter, Keyboard } from 'react-native';
 
+import { sql } from 'drizzle-orm';
+
 import type { AppDb } from '@/db/types';
 import { getOrderFull, findOrderByEtsyId } from '@/db/repos/orders';
 import { markTablesChanged } from '@/db/useLive';
@@ -18,6 +20,8 @@ import OrderEditorScreen from '../screens/OrderEditorScreen';
 import OrdersScreen from '../screens/OrdersScreen';
 import RefundScreen from '@/features/refunds/screens/RefundScreen';
 import { change, labels, press, render, screenText, unmountAll } from '../testing/render';
+
+const textOf = (n: unknown): string => (typeof n === 'string' ? n : n && typeof n === 'object' ? ((n as { children?: unknown[] }).children ?? []).map(textOf).join('') : '');
 
 jest.mock('expo-sqlite', () => ({ addDatabaseChangeListener: jest.fn() }));
 jest.mock('@/db/client', () => {
@@ -97,6 +101,42 @@ describe('S-10 Orders', () => {
     expect(labels(r).find((l) => l.startsWith('#3408'))).toBe(
       '#3408, Custom Name Candle · Large 16 oz, revenue $52.00, profit before ads $13.12, Offsite, Refunded $10.00, est. label, Paid out',
     );
+  });
+
+  it('r7: 40 orders first, the next 40 when the list reaches its end (rows are built for the page on screen only)', async () => {
+    const insert = (n: number) =>
+      db.run(sql.raw(`WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < ${n})
+        INSERT INTO orders (shop_id, etsy_order_id, order_date, offsite, source) SELECT ${ww}, CAST(90000 + n AS TEXT), '2026-11-27', 0, 'manual' FROM seq`));
+    insert(60); // 16 + 60 = 76 orders in Nov
+    await act(async () => {
+      markTablesChanged(['orders']);
+      jest.advanceTimersByTime(20);
+    });
+    try {
+      const r = await render(<OrdersScreen />);
+      const listProps = () => {
+        const node = r.container.queryAll((i) => i.type === 'Text' && /^#9/.test(textOf(i.toJSON())))[0];
+        let f = node.unstable_fiber as { memoizedProps?: Record<string, unknown>; return?: unknown } | null;
+        while (f) {
+          if (f.memoizedProps && 'onEndReached' in f.memoizedProps && Array.isArray(f.memoizedProps.data)) return f.memoizedProps as { onEndReached?: () => void; data: unknown[] };
+          f = (f.return as typeof f) ?? null;
+        }
+        throw new Error('no list');
+      };
+      const rowsOf = () => listProps().data.filter((x) => (x as { kind: string }).kind === 'order').length;
+      expect(rowsOf()).toBe(40);
+      await act(async () => listProps().onEndReached?.());
+      expect(rowsOf()).toBe(76);
+      expect(listProps().onEndReached).toBeUndefined(); // everything is shown
+      // A search starts again at the first page and still finds an order beyond it.
+      await change(r, 'Search order # or listing', 'onChangeText', '3401');
+      expect(screenText(r)).toContain('#3401');
+    } finally {
+      await unmountAll();
+      db.run(sql`DELETE FROM orders WHERE etsy_order_id >= '90000'`);
+      markTablesChanged(['orders']);
+      jest.advanceTimersByTime(20);
+    }
   });
 
   it('B-109: at large text (AX3, 320 dp) the order number is never cut — own line, amounts below', async () => {

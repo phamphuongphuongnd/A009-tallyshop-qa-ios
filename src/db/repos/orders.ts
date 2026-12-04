@@ -189,6 +189,37 @@ export function listOrdersFull(db: AppDb, f: OrderFilter = {}): OrderFull[] {
   return [...byOrder.values()];
 }
 
+/** Ids per `IN (…)` list: under the old 999-variable limit of SQLite (+1 for the shop), 1–2 chunks for a 1,000-row file. */
+const IN_LIST = 900;
+
+/**
+ * The shop's orders with these Etsy order numbers, with items and refund (S-14: the orders a file mentions, not the
+ * shop's whole history — on a 20k-order database that read was most of the preview and of the write). A few
+ * statements per 900 numbers, whatever the shop's size. Order numbers the shop doesn't have are simply absent.
+ */
+export function listOrdersByEtsyIds(db: AppDb, shopId: number, numbers: readonly string[]): OrderFull[] {
+  const out: OrderFull[] = [];
+  const wanted = [...new Set(numbers)];
+  for (const part of chunks(wanted, IN_LIST)) {
+    // The lists are written as literals (see `lit`): drizzle binds and maps every `IN` value, ~5× slower for 900 of them.
+    const list = db
+      .select()
+      .from(orders)
+      .where(sql.raw(`shop_id = ${lit(shopId)} AND etsy_order_id IN (${part.map(lit).join(',')})`))
+      .all();
+    if (list.length === 0) continue;
+    const byOrder = new Map<number, OrderFull>(list.map((o) => [o.id, { order: o, items: [], refund: null }]));
+    const ids = list.map((o) => lit(o.id)).join(',');
+    for (const it of db.select().from(orderItems).where(sql.raw(`order_id IN (${ids})`)).orderBy(orderItems.id).all()) byOrder.get(it.orderId)?.items.push(it);
+    for (const r of db.select().from(refunds).where(sql.raw(`order_id IN (${ids})`)).all()) {
+      const o = byOrder.get(r.orderId);
+      if (o) o.refund = r;
+    }
+    out.push(...byOrder.values());
+  }
+  return out;
+}
+
 /** S-12 "Delete order". Returns what was deleted, for Undo (`restoreOrder`). */
 export function deleteOrder(db: AppDb, id: number): OrderFull | undefined {
   const full = getOrderFull(db, id);
@@ -269,27 +300,78 @@ const csvOrderFields = (shopId: number, input: CsvOrderInput, importedAt: string
   importedAt,
 });
 
-/** An order already in Tallyshop (its items and refund given): what the file changes, written in one savepoint. */
-function upsertExisting(db: AppDb, existing: Order, items: OrderItem[], refund: Refund | undefined, input: CsvOrderInput, importedAt: string): CsvUpsertResult {
-  if (existing.editedByUser) return 'kept_edits';
+/** What a file changes in an order already in Tallyshop (null fields: nothing to change there). */
+interface PlannedUpdate {
+  id: number;
+  patch: Partial<Order>;
+  items: OrderItemInput[] | null;
+  refund: ReturnType<typeof refundRow> | null;
+}
+
+/** An order already in Tallyshop (its items and refund given): kept / skipped, or what the file changes. */
+function planExisting(
+  existing: Order,
+  items: OrderItem[],
+  refund: Refund | undefined,
+  input: CsvOrderInput,
+): { result: 'kept_edits' | 'skipped' } | { result: 'updated'; update: PlannedUpdate } {
+  if (existing.editedByUser) return { result: 'kept_edits' };
   const patch: Partial<Order> = {};
   for (const k of SCALARS) if (input[k] !== undefined && input[k] !== existing[k]) (patch as Record<string, unknown>)[k] = input[k];
   const newItems = input.items?.length && !sameItems(input.items, items) ? input.items : null;
   // A full refund the seller entered wins over the CSV's adjusted total.
   const newRefund = input.refund && !refund?.full && refund?.amountCents !== input.refund.amountCents ? input.refund : null;
-  if (Object.keys(patch).length === 0 && !newItems && !newRefund) return 'skipped';
+  if (Object.keys(patch).length === 0 && !newItems && !newRefund) return { result: 'skipped' };
+  return {
+    result: 'updated',
+    update: {
+      id: existing.id,
+      patch,
+      items: newItems,
+      refund: newRefund ? refundRow(existing.id, { ...newRefund, full: false, returnLabelCents: refund?.returnLabelCents, returnLabelOnEtsy: refund?.returnLabelOnEtsy }) : null,
+    },
+  };
+}
 
-  db.transaction((tx) => {
-    tx.update(orders)
-      .set({ ...patch, importedAt })
-      .where(eq(orders.id, existing.id))
-      .run();
-    if (newItems) {
-      tx.delete(orderItems).where(eq(orderItems.orderId, existing.id)).run();
-      tx.insert(orderItems).values(newItems.map((it) => itemRow(existing.id, it))).run();
+const SCALAR_COLUMN: Record<(typeof SCALARS)[number], string> = {
+  shippingCents: 'shipping_cents',
+  shippingDiscountCents: 'shipping_discount_cents',
+  couponCents: 'coupon_cents',
+  giftWrapCents: 'gift_wrap_cents',
+  salesTaxCents: 'sales_tax_cents',
+  procFeeActualCents: 'proc_fee_actual_cents',
+};
+
+/**
+ * Writes the planned updates of a file in a handful of statements (not ~4 per order): one `UPDATE … CASE id` per 300
+ * orders for every changed field, one DELETE + multi-row INSERT for replaced items, one upsert for refunds. A file
+ * naming an order twice: the last one wins.
+ */
+function applyUpdates(tx: AppDb, updates: readonly PlannedUpdate[], importedAt: string): void {
+  const list = [...new Map(updates.map((u) => [u.id, u] as const)).values()];
+  for (const part of chunks(list, 300)) {
+    const sets = [`imported_at = ${lit(importedAt)}`];
+    for (const k of SCALARS) {
+      const some = part.filter((u) => u.patch[k] !== undefined);
+      if (some.length === 0) continue;
+      sets.push(`${SCALAR_COLUMN[k]} = CASE id ${some.map((u) => `WHEN ${lit(u.id)} THEN ${lit(u.patch[k] as number | null)}`).join(' ')} ELSE ${SCALAR_COLUMN[k]} END`);
     }
-    if (newRefund) setRefund(tx, existing.id, { ...newRefund, full: false, returnLabelCents: refund?.returnLabelCents, returnLabelOnEtsy: refund?.returnLabelOnEtsy });
-  });
+    tx.run(sql.raw(`UPDATE orders SET ${sets.join(', ')} WHERE id IN (${part.map((u) => lit(u.id)).join(',')})`));
+
+    const replaced = part.filter((u) => u.items);
+    if (replaced.length > 0) {
+      tx.run(sql.raw(`DELETE FROM order_items WHERE order_id IN (${replaced.map((u) => lit(u.id)).join(',')})`));
+      insertItemRows(tx, replaced.flatMap((u) => (u.items ?? []).map((it) => itemRow(u.id, it))));
+    }
+    insertRefundRows(tx, part.flatMap((u) => (u.refund ? [u.refund] : [])), true);
+  }
+}
+
+/** An order already in Tallyshop (its items and refund given): what the file changes, written at once. */
+function upsertExisting(db: AppDb, existing: Order, items: OrderItem[], refund: Refund | undefined, input: CsvOrderInput, importedAt: string): CsvUpsertResult {
+  const plan = planExisting(existing, items, refund, input);
+  if (plan.result !== 'updated') return plan.result;
+  db.transaction((tx) => applyUpdates(tx, [plan.update], importedAt));
   return 'updated';
 }
 
@@ -359,7 +441,7 @@ function insertCsvOrders(tx: AppDb, shopId: number, fresh: readonly CsvOrderInpu
       tx
         .select({ id: orders.id, etsyOrderId: orders.etsyOrderId })
         .from(orders)
-        .where(and(eq(orders.shopId, shopId), inArray(orders.etsyOrderId, batch.map((o) => o.etsyOrderId))))
+        .where(sql.raw(`shop_id = ${lit(shopId)} AND etsy_order_id IN (${batch.map((o) => lit(o.etsyOrderId)).join(',')})`))
         .all()
         .map((r) => [r.etsyOrderId, r.id] as const),
     );
@@ -368,16 +450,27 @@ function insertCsvOrders(tx: AppDb, shopId: number, fresh: readonly CsvOrderInpu
       if (id === undefined) throw new Error('csv order was not written');
       return id;
     };
-    const items = batch.flatMap((o) => (o.items ?? []).map((it) => itemRow(idOf(o), it)));
-    for (const part of chunks(items, ROWS_PER_INSERT)) {
-      const rows = part.map((r) => `(${[r.orderId, r.listingId, r.variationId, r.qty, r.unitPriceCents, r.itemDiscountCents, r.etsyTransactionId].map(lit).join(',')})`);
-      tx.run(sql.raw(`INSERT INTO order_items (order_id, listing_id, variation_id, qty, unit_price_cents, item_discount_cents, etsy_transaction_id) VALUES ${rows.join(',')}`));
-    }
-    const refundRows = batch.flatMap((o) => (o.refund ? [refundRow(idOf(o), { ...o.refund, full: false })] : []));
-    for (const part of chunks(refundRows, ROWS_PER_INSERT)) {
-      const rows = part.map((r) => `(${[r.orderId, r.refundDate, r.full, r.amountCents, r.restockable, r.returnLabelCents, r.returnLabelOnEtsy].map(lit).join(',')})`);
-      tx.run(sql.raw(`INSERT INTO refunds (order_id, refund_date, full, amount_cents, restockable, return_label_cents, return_label_on_etsy) VALUES ${rows.join(',')}`));
-    }
+    insertItemRows(tx, batch.flatMap((o) => (o.items ?? []).map((it) => itemRow(idOf(o), it))));
+    insertRefundRows(tx, batch.flatMap((o) => (o.refund ? [refundRow(idOf(o), { ...o.refund, full: false })] : [])), false);
+  }
+}
+
+/** Multi-row INSERT of order items. */
+function insertItemRows(tx: AppDb, items: readonly ReturnType<typeof itemRow>[]): void {
+  for (const part of chunks(items, ROWS_PER_INSERT)) {
+    const rows = part.map((r) => `(${[r.orderId, r.listingId, r.variationId, r.qty, r.unitPriceCents, r.itemDiscountCents, r.etsyTransactionId].map(lit).join(',')})`);
+    tx.run(sql.raw(`INSERT INTO order_items (order_id, listing_id, variation_id, qty, unit_price_cents, item_discount_cents, etsy_transaction_id) VALUES ${rows.join(',')}`));
+  }
+}
+
+/** Multi-row INSERT of refunds; `replace` = an order that has one already takes the new values (one refund per order). */
+function insertRefundRows(tx: AppDb, refundRows: readonly ReturnType<typeof refundRow>[], replace: boolean): void {
+  for (const part of chunks(refundRows, ROWS_PER_INSERT)) {
+    const rows = part.map((r) => `(${[r.orderId, r.refundDate, r.full, r.amountCents, r.restockable, r.returnLabelCents, r.returnLabelOnEtsy].map(lit).join(',')})`);
+    const upsert = replace
+      ? ' ON CONFLICT(order_id) DO UPDATE SET refund_date = excluded.refund_date, "full" = excluded."full", amount_cents = excluded.amount_cents, restockable = excluded.restockable, return_label_cents = excluded.return_label_cents, return_label_on_etsy = excluded.return_label_on_etsy'
+      : '';
+    tx.run(sql.raw(`INSERT INTO refunds (order_id, refund_date, "full", amount_cents, restockable, return_label_cents, return_label_on_etsy) VALUES ${rows.join(',')}${upsert}`));
   }
 }
 
@@ -394,27 +487,22 @@ export function importOrdersCsv(
 ): CsvImportSummary {
   return db.transaction((tx) => {
     const s = { created: 0, skipped: 0, updated: 0, keptEdits: 0, notFound: 0 };
-    const shopOrders = tx.select().from(orders).where(eq(orders.shopId, o.shopId)).all();
-    const byNumber = new Map<string, Order>();
-    for (const ord of shopOrders) if (ord.etsyOrderId) byNumber.set(ord.etsyOrderId, ord);
-    const shopOrderIds = tx.select({ id: orders.id }).from(orders).where(eq(orders.shopId, o.shopId));
-    const itemsOf = new Map<number, OrderItem[]>();
-    for (const it of tx.select().from(orderItems).where(inArray(orderItems.orderId, shopOrderIds)).all()) {
-      const list = itemsOf.get(it.orderId);
-      if (list) list.push(it);
-      else itemsOf.set(it.orderId, [it]);
-    }
-    const refundOf = new Map(tx.select().from(refunds).where(inArray(refunds.orderId, shopOrderIds)).all().map((r) => [r.orderId, r] as const));
+    // Only the orders this file mentions (the duplicate check), not every order of the shop.
+    const byNumber = new Map<string, OrderFull>();
+    for (const f of listOrdersByEtsyIds(tx, o.shopId, o.orders.map((x) => x.etsyOrderId))) if (f.order.etsyOrderId) byNumber.set(f.order.etsyOrderId, f);
 
+    const updates: PlannedUpdate[] = [];
     const fresh: CsvOrderInput[] = [];
     const freshNumbers = new Set<string>();
     for (const csv of o.orders) {
       const input = csvCoupon(csv);
       const existing = byNumber.get(input.etsyOrderId);
       if (existing) {
-        const result = upsertExisting(tx, existing, itemsOf.get(existing.id) ?? [], refundOf.get(existing.id), input, o.at);
-        if (result === 'updated') s.updated++;
-        else if (result === 'kept_edits') s.keptEdits++;
+        const plan = planExisting(existing.order, existing.items, existing.refund ?? undefined, input);
+        if (plan.result === 'updated') {
+          s.updated++;
+          updates.push(plan.update);
+        } else if (plan.result === 'kept_edits') s.keptEdits++;
         else s.skipped++;
       } else if (!input.items?.length) s.notFound++;
       else if (freshNumbers.has(input.etsyOrderId)) s.skipped++; // the same order twice in one file: the first one wins
@@ -424,6 +512,7 @@ export function importOrdersCsv(
       }
     }
 
+    applyUpdates(tx, updates, o.at);
     insertCsvOrders(tx, o.shopId, fresh, o.at);
     s.created = fresh.length;
 

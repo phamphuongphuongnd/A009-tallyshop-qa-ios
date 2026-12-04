@@ -29,6 +29,7 @@ name: 05_ads_payouts
     element:
       text: ".*2\\.01×.*"
     timeout: 60000
+    visibilityPercentage: 20
 - takeScreenshot: ${LANE}_05b_ads_roas
 - tapOn: "Payouts(, tab.*)?"
 - extendedWaitUntil:
@@ -49,6 +50,7 @@ name: 05_ads_payouts
     element:
       text: ".*#3416.*"
     timeout: 60000
+    visibilityPercentage: 20
 - takeScreenshot: ${LANE}_05d_not_paid_out
 - runFlow:
     when:
@@ -63,6 +65,7 @@ name: 05_ads_payouts
     element:
       text: ".*Why Etsy holds your money.*"
     timeout: 60000
+    visibilityPercentage: 20
 # The link can sit under the tab bar when scrollUntilVisible stops: scroll a bit more before tapping.
 - scroll
 - tapOn: ".*Why Etsy holds your money.*"

@@ -6,8 +6,8 @@
  *   Not an InputAccessoryView: on Fabric it is attached to one field and reused across forms (A007 B-73); number
  *   fields get no `returnKeyType` on iOS, so RN adds no default toolbar that would swallow the bar's taps (A007 B-76).
  */
-import { useEffect, useState } from 'react';
-import { Keyboard, StyleSheet, View } from 'react-native';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Keyboard, StyleSheet, View, type KeyboardTypeOptions } from 'react-native';
 
 import { t } from '@/i18n';
 import { useTheme } from '@/theme';
@@ -16,6 +16,29 @@ import { TextButton } from './Button';
 import { IS_IOS } from './platform';
 
 const IOS = IS_IOS;
+
+// ---- Which keypad is up? The Done bar is for the NUMBER keypad only (no Done key on iOS). A text keyboard — the backup
+// password sheet — has its own Done / return key, and the bar over it covered "Save and back up" (B-113). TextField
+// reports its keyboardType on focus / blur.
+const NUMERIC: readonly (KeyboardTypeOptions | undefined)[] = ['decimal-pad', 'number-pad', 'numeric', 'numbers-and-punctuation', 'phone-pad'];
+export const isNumericKeyboardType = (type: KeyboardTypeOptions | undefined) => NUMERIC.includes(type);
+
+let numericFocused = false;
+const numericListeners = new Set<() => void>();
+const subscribeNumeric = (l: () => void) => {
+  numericListeners.add(l);
+  return () => numericListeners.delete(l);
+};
+/** A text field took / lost focus; `numeric` = it opens a number keypad. */
+export function setNumericKeypad(numeric: boolean) {
+  if (numeric === numericFocused) return;
+  numericFocused = numeric;
+  numericListeners.forEach((l) => l());
+}
+/** True while a field with a number keypad has focus. */
+export function useNumericKeypad(): boolean {
+  return useSyncExternalStore(subscribeNumeric, () => numericFocused);
+}
 
 export function useKeyboardShown(): boolean {
   const [shown, setShown] = useState(false);

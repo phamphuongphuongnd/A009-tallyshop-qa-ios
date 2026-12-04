@@ -105,15 +105,17 @@ export function matchesSearch(r: ListingRow, query: string): boolean {
  * and the sort below used it as the tie-break of every comparison (300 listings → thousands of calls, most of S-06's
  * first-open JS on the device). Same order: names compared case- and accent-insensitively.
  */
-const collator = new Intl.Collator('en', { sensitivity: 'base' });
+let collator: Intl.Collator | undefined;
+/** Built on the first comparison, not when the module loads: the constructor is ~50 ms on the A13 (cold start, 1A). */
+const collate = (a: string, b: string): number => (collator ??= new Intl.Collator('en', { sensitivity: 'base' })).compare(a, b);
 
 /** Rank of each row's name (equal names share a rank): n log n collator calls once, then the sorts compare integers. */
 function nameRanks(rows: readonly ListingRow[]): Int32Array {
-  const order = rows.map((_, i) => i).sort((a, b) => collator.compare(rows[a].name, rows[b].name));
+  const order = rows.map((_, i) => i).sort((a, b) => collate(rows[a].name, rows[b].name));
   const rank = new Int32Array(rows.length);
   order.forEach((idx, k) => {
     const prev = k > 0 ? order[k - 1] : -1;
-    rank[idx] = prev >= 0 && collator.compare(rows[prev].name, rows[idx].name) === 0 ? rank[prev] : k;
+    rank[idx] = prev >= 0 && collate(rows[prev].name, rows[idx].name) === 0 ? rank[prev] : k;
   });
   return rank;
 }

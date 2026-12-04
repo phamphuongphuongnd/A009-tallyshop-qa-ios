@@ -22,7 +22,7 @@ import { FIXED, font, useTheme } from '@/theme';
 import { Button, TextButton } from './Button';
 import { DIALOG_BUTTON_MAX_SCALE, DIALOG_MARGIN, DIALOG_TITLE_MAX_SCALE, dialogButtonsStacked, dialogMaxHeight } from './dialogLayout';
 import { sheetRoom, useKeyboardOverlap } from './keyboard';
-import { KeyboardDoneBar, useKeyboardShown } from './keyboardBar';
+import { KeyboardDoneBar, useKeyboardShown, useNumericKeypad } from './keyboardBar';
 import { TOUCH_MIN, useLayoutInfo } from './layout';
 import { Txt } from './Txt';
 import { IS_ANDROID, IS_IOS } from './platform';
@@ -216,6 +216,7 @@ export function SheetSurface({
   const { colors, radius, shadows } = useTheme();
   const { stacked } = useLayoutInfo();
   const keyboardUp = useKeyboardShown();
+  const numericKeypad = useNumericKeypad();
   const cap = DIALOG_BUTTON_MAX_SCALE;
   const right = primary ? (
     <TextButton label={primary.label} onPress={primary.onPress} disabled={primary.disabled} maxFontSizeMultiplier={cap} />
@@ -258,7 +259,7 @@ export function SheetSurface({
       ) : null}
       {children}
       {footer}
-      {keyboardDone && keyboardUp ? <KeyboardDoneBar /> : null}
+      {keyboardDone && keyboardUp && numericKeypad ? <KeyboardDoneBar /> : null}
     </View>
   );
 }
@@ -277,6 +278,7 @@ export function Sheet({
   children,
   footer,
   dirty,
+  keyboardDone,
 }: {
   visible: boolean;
   /** Close for real (after the discard check). */
@@ -287,6 +289,8 @@ export function Sheet({
   /** Sticky buttons under the scrolling content. */
   footer?: ReactNode;
   dirty?: boolean;
+  /** iOS "Done" bar over the keyboard (default on, for number pads). Off for text fields: they have a Return key and the bar eats room (B-113). */
+  keyboardDone?: boolean;
 }) {
   const { colors, size } = useTheme();
   const insets = useSafeAreaInsets();
@@ -339,6 +343,7 @@ export function Sheet({
               title={title}
               onCancel={requestClose}
               action={action}
+              keyboardDone={keyboardDone}
               style={{ paddingBottom: room.paddingBottom }}
               grab={
                 <GestureDetector gesture={pan}>

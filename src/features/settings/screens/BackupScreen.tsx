@@ -307,6 +307,7 @@ function PasswordSheet({
       visible={!!ask}
       onClose={onClose}
       dirty={password.length > 0 || again.length > 0}
+      keyboardDone={false}
       title={setMode ? t('system:s23.setPasswordTitle') : t('system:s23.enterPassword')}
       footer={<Button block label={stepLabel ?? (setMode ? t('system:s23.setPassword') : t('system:s23.openBackup'))} loading={busy} disabled={busy || !password} onPress={() => void submit()} />}
     >

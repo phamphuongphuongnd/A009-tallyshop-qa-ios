@@ -1,11 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { t } from '@/i18n';
 import { parseId, routes } from '@/routes';
 import { router } from '@/services/router';
-import { markStartup } from '@/services/startupTrace';
+import { markStartup, STARTUP_TRACE } from '@/services/startupTrace';
 import { font, useTheme } from '@/theme';
 import {
   Card,
@@ -39,14 +39,15 @@ import type { ListingDetail } from '../../profit/listingDetail';
 import { labelWaterfall } from '../../overview/overview';
 import { listingMetaOf, useListingDetail } from '../../profit/useProfit';
 import { useListingCosts } from '../logic/hooks';
+import { parseS07Hide, type S07Hidden } from '../s07Hide';
 
 /** S-07 Listing detail — product.md §5 S-07, mockup 05-listing-detail. Numbers 2C, Costs section 2A (`useListingCosts`). */
 export default function ListingDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, hide } = useLocalSearchParams<{ id: string; hide?: string }>();
   const listingId = parseId(id);
   return (
     <ScreenFrame id="S-07" bottom>
-      <DataBoundary>{listingId === null ? <Missing /> : <Detail listingId={listingId} />}</DataBoundary>
+      <DataBoundary>{listingId === null ? <Missing /> : <Detail listingId={listingId} hide={hide} />}</DataBoundary>
     </ScreenFrame>
   );
 }
@@ -86,10 +87,10 @@ let s07Opens = 0;
  * `s07.N.render` (the screen's JS starts), `.ready` (data + first frame committed), `.more` (lower part committed after
  * the push), `.frame` (next frame after that). Read: adb logcat -v epoch -s ReactNativeJS | grep "startup s07"
  */
-function useS07Trace(ready: boolean, more: boolean): void {
+function useS07Trace(ready: boolean, more: boolean, off: S07Hidden): void {
   const [open] = useState(() => {
     const n = ++s07Opens;
-    markStartup(`s07.${n}.render`);
+    markStartup(`s07.${n}.render${off.active ? `.hide-${off.label}` : ''}`);
     return n;
   });
   useEffect(() => {
@@ -103,14 +104,15 @@ function useS07Trace(ready: boolean, more: boolean): void {
   }, [more, open]);
 }
 
-function Detail({ listingId }: { listingId: number }) {
+function Detail({ listingId, hide }: { listingId: number; hide?: string }) {
+  const off = parseS07Hide(hide, STARTUP_TRACE);
   const { detail, listing, sp } = useListingDetail(listingId);
   const costs = useListingCosts(listingId);
   // From this listing's own row + its shop (not the photo / colour of every listing in the app).
   const meta = listing ? listingMetaOf(listing.photoPath, sp.shops.find((x) => x.id === listing.shopId)?.color) : undefined;
   const more = useAfterTransition();
   const [showAllAds, setShowAllAds] = useState(false);
-  useS07Trace(Boolean(detail && listing), more);
+  useS07Trace(Boolean(detail && listing), more, off);
   if (!detail || !listing) return <Missing />;
   const d = detail;
   const subtitle = [d.shopName, d.etsyListingId ? t('profit:s07.etsyId', { id: d.etsyListingId }) : null].filter(Boolean).join(' · ');
@@ -122,7 +124,7 @@ function Detail({ listingId }: { listingId: number }) {
       <ScrollView contentContainerStyle={styles.scroll}>
         <Content>
           <View style={styles.head}>
-            <ListingThumb name={d.name} photoUri={meta?.photoUri} shopColor={meta?.shopColor ?? 'shopMoss'} size={72} />
+            {off.photo ? <View style={styles.photoOff} /> : <ListingThumb name={d.name} photoUri={meta?.photoUri} shopColor={meta?.shopColor ?? 'shopMoss'} size={72} />}
             <View style={styles.grow}>
               <Txt variant="title" accessibilityRole="header">
                 {d.name}
@@ -137,10 +139,11 @@ function Detail({ listingId }: { listingId: number }) {
 
           {showNumbers ? (
             <>
-              <Hero d={d} />
-              {more ? (
+              {off.hero ? null : <Hero d={d} noRoas={off.roas} />}
+              {more && !off.lower ? (
                 <>
-                  <MoneyWent d={d} />
+                  {off.moneywent ? null : <MoneyWent d={d} />}
+                  {off.waterfall ? null : (
                   <Card>
                     <View style={styles.cardHead}>
                       <Txt style={font(600, 15, 20)}>{t('profit:s07.waterfallTitle')}</Txt>
@@ -150,6 +153,7 @@ function Detail({ listingId }: { listingId: number }) {
                     </View>
                     <WaterfallOf d={d} />
                   </Card>
+                  )}
                 </>
               ) : null}
             </>
@@ -160,9 +164,9 @@ function Detail({ listingId }: { listingId: number }) {
           )}
 
           {/* B-21: head + hero during the push; money went / waterfall / orders / ads / costs once the slide has ended. */}
-          {more ? (
+          {more && !off.lower ? (
             <>
-            {d.orders.length > 0 ? (
+            {d.orders.length > 0 && !off.orders ? (
               <>
                 <SectionHeader
                   title={t('profit:s07.orders')}
@@ -173,7 +177,8 @@ function Detail({ listingId }: { listingId: number }) {
                   {d.orders.map((o) => {
                     const tags = [t('profit:s07.qty', { count: o.qty }), o.offsite ? t('profit:s07.offsite') : null, o.refunded ? t('profit:s07.refunded') : null];
                     return (
-                      <ListRow
+                      <Row
+                        lite={off.rows}
                         key={String(o.orderId)}
                         title={
                           o.etsyOrderId
@@ -197,17 +202,20 @@ function Detail({ listingId }: { listingId: number }) {
               </>
             ) : null}
 
+            {off.ads ? null : (
             <View style={styles.secRow}>
               <Txt variant="headline" accessibilityRole="header" style={styles.flex}>
                 {t('profit:s07.etsyAds')}
               </Txt>
               <TextButton label={`+ ${t('profit:s07.addAdSpend')}`} onPress={() => router.push(routes.adSpendNew({ shopId: d.shopId, listingId }))} />
             </View>
-            {d.ads.length > 0 ? (
+            )}
+            {d.ads.length > 0 && !off.ads ? (
               <>
               <ListGroup>
                 {(showAllAds ? d.ads : d.ads.slice(0, ADS_PREVIEW)).map((a) => (
-                  <ListRow
+                  <Row
+                    lite={off.rows}
                     key={`${a.kind}:${String(a.entryId)}`}
                     title={a.title}
                     subtitle={a.subtitle}
@@ -232,11 +240,12 @@ function Detail({ listingId }: { listingId: number }) {
               </>
             ) : null}
 
-            {costs ? (
+            {costs && !off.costs ? (
               <>
                 <SectionHeader title={t('profit:s07.costs')} />
                 <ListGroup>
-                  <ListRow
+                  <Row
+                    lite={off.rows}
                     title={t('profit:s07.unitCost')}
                     value={
                       costs.unitCost.cents === null
@@ -249,7 +258,8 @@ function Detail({ listingId }: { listingId: number }) {
                     onPress={() => router.push(routes.unitCosts(listingId))}
                   />
                   {costs.variations.map((v) => (
-                    <ListRow
+                    <Row
+                      lite={off.rows}
                       key={v.variation.id}
                       title={v.variation.name}
                       value={
@@ -263,11 +273,12 @@ function Detail({ listingId }: { listingId: number }) {
                       onPress={() => router.push(routes.unitCosts(listingId, { variationId: v.variation.id }))}
                     />
                   ))}
-                  <ListRow
+                  <Row
+                    lite={off.rows}
                     title={t('profit:s07.defaultLabel', { amount: formatMoney(costs.defaultLabelCents) })}
                     value={<EstTag />}
                   />
-                  {costs.laborMinutes !== null ? <ListRow title={t('profit:s07.labor', { minutes: costs.laborMinutes })} /> : null}
+                  {costs.laborMinutes !== null ? <Row lite={off.rows} title={t('profit:s07.labor', { minutes: costs.laborMinutes })} /> : null}
                 </ListGroup>
               </>
             ) : null}
@@ -280,7 +291,12 @@ function Detail({ listingId }: { listingId: number }) {
   );
 }
 
-function Hero({ d }: { d: ListingDetail }) {
+/** Bisect (s07Hide.ts): `lite` swaps the ListRow for one plain Txt line; otherwise exactly ListRow. */
+function Row({ lite, ...p }: ComponentProps<typeof ListRow> & { lite: boolean }) {
+  return lite ? <Txt variant="caption">{String(p.title)}</Txt> : <ListRow {...p} />;
+}
+
+function Hero({ d, noRoas }: { d: ListingDetail; noRoas?: boolean }) {
   const { colors } = useTheme();
   const parts = [
     d.hero.marginPct === null ? null : { label: t('profit:s07.marginLabel'), value: formatPercent(d.hero.marginPct), neg: d.hero.marginPct < 0 },
@@ -306,9 +322,11 @@ function Hero({ d }: { d: ListingDetail }) {
           ))}
         </Txt>
       ) : null}
+      {noRoas ? null : (
       <View style={styles.roas}>
         <RoasBar roas={d.roas.roasHundredths === null ? null : d.roas.roasHundredths / 100} breakEven={d.roas.breakEvenHundredths === null ? null : d.roas.breakEvenHundredths / 100} />
       </View>
+      )}
       {d.roas.roas !== null ? (
         <Txt variant="caption" color="inkMuted">
           {t('profit:s07.belowExplain')}
@@ -395,6 +413,7 @@ function WaterfallOf({ d }: { d: ListingDetail }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  photoOff: { width: 72, height: 72 },
   grow: { flex: 1, minWidth: 0, gap: 2 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 4, paddingRight: 8, minHeight: 52 },
   scroll: { paddingBottom: 24 },

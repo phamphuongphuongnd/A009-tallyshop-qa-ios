@@ -71,6 +71,8 @@ function OrdersScreenBody() {
         initialNumToRender={12}
         maxToRenderPerBatch={10}
         windowSize={7}
+        onEndReached={list.loadMore}
+        onEndReachedThreshold={1.5}
         renderItem={({ item }) =>
           item.kind === 'day' ? (
             <Content style={styles.dayHead}>

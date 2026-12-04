@@ -62,12 +62,19 @@ name: 08_import_csv
       - runFlow:
           when:
             visible: "willow-wick-order-items-2026-11.*"
+            notVisible: "Continue"
           commands:
             - waitForAnimationToEnd:
                 timeout: 3000
             - tapOn: ".*order-items-2026-11, csv.*"
             - waitForAnimationToEnd:
                 timeout: 3000
+      # The preview can take a few seconds: wait for "Continue" before deciding the tap did not land.
+      - scrollUntilVisible:
+          element:
+            text: "Continue"
+          timeout: 10000
+          optional: true
       # Still in the picker (the first tap only focused the item) -> tap the name again, then "Open" if the picker asks.
       - runFlow:
           when:

@@ -53,8 +53,14 @@ describe('share sheet (B-111)', () => {
     expect(calls).toEqual([]);
   });
 
-  it('an error from the sheet reaches the caller', async () => {
-    const { p } = ports({ iosShare: async () => Promise.reject(new Error('no view controller')) });
-    await expect(shareLocalFile(p, 'file:///x.csv', OPTS)).rejects.toThrow('no view controller');
+  it('B-112: our sheet could not be shown (iPhone) — falls back to expo-sharing instead of waiting for ever', async () => {
+    const { p, calls } = ports({ iosShare: async () => Promise.reject(new Error('ERR_SHARE_NOT_PRESENTED')) });
+    expect(await shareLocalFile(p, 'file:///x.csv', OPTS)).toBe(true);
+    expect(calls).toEqual(['expo file:///x.csv text/csv public.comma-separated-values-text', 'settle true']);
+  });
+
+  it('an error from expo-sharing reaches the caller', async () => {
+    const { p } = ports({ isIos: false, iosShare: undefined, expoShare: async () => Promise.reject(new Error('share failed')) });
+    await expect(shareLocalFile(p, 'file:///x.csv', OPTS)).rejects.toThrow('share failed');
   });
 });

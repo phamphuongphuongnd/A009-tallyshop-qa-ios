@@ -2,7 +2,8 @@
  * Screen frames of the 2A screens (mockup `.nav` + scrolling form + sticky bottom button; route sheets).
  * - `FormScreen`: full-screen editor — header (‹ back or ✕ close, title, text action "Save"), scrolling content that
  *   clears the keyboard, optional sticky footer (S-02 "Create shop"), "Discard changes?" while dirty (useDiscardGuard).
- * - `RouteSheet`: content of a native formSheet route (S-03, S-09, S-19a): title row + Done / Cancel, no own scrim.
+ * - `RouteSheet`: content of a native formSheet route (S-03, S-09, S-19a): title row + Done / Cancel (Done by default,
+ *   B-108), no own scrim.
  */
 import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
@@ -10,6 +11,7 @@ import { IS_IOS } from '@/ui/platform';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { t } from '@/i18n';
+import { router } from '@/services/router';
 import { useTheme } from '@/theme';
 import { Content, IconBack, IconButton, IconClose, TextButton, Txt, useDiscardGuard, useLayoutInfo } from '@/ui';
 
@@ -108,10 +110,20 @@ export function RouteSheet({
   return (
     <View nativeID={id} style={[styles.sheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 16 }]}>
       <View style={styles.sheetHead}>
-        <Txt variant="title" accessibilityRole="header" style={styles.title}>
+        <Txt variant="title" accessibilityRole="header" maxFontSizeMultiplier={2} style={styles.title}>
           {title}
         </Txt>
-        {action ? <TextButton label={action} onPress={onAction} /> : cancel ? <TextButton label={t('common:actions.cancel')} tone="muted" onPress={cancel} /> : null}
+        {/*
+          B-108: the header ALWAYS has a way out. S-03 passed neither `action` nor `cancel`, so at AX3 (sheet full height,
+          list scrolled) there was no Done / Close in sight. TODO(merge 2A): keep this default if RouteSheet changes.
+        */}
+        {action ? (
+          <TextButton label={action} maxFontSizeMultiplier={2} onPress={onAction} />
+        ) : cancel ? (
+          <TextButton label={t('common:actions.cancel')} tone="muted" maxFontSizeMultiplier={2} onPress={cancel} />
+        ) : (
+          <TextButton label={t('common:actions.done')} maxFontSizeMultiplier={2} onPress={() => router.back()} />
+        )}
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody} style={styles.noGrow}>
         {children}

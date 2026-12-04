@@ -261,6 +261,28 @@ describe.each<ThemePreference>(['light', 'dark'])('S-07 Listing detail — %s', 
   });
 });
 
+describe('S-07 bisect switch (?hide=…, trace builds)', () => {
+  it('hides only the named blocks; the rest renders as before', async () => {
+    await setState(ww);
+    mockParams.current = { id: String(listingIdOf('Cedar')), hide: 'waterfall,ads,orders,costs,photo' };
+    const s = textOf(await render(<ListingDetailScreen />));
+    expect(s).toContain('Where the money went');
+    expect(s).toContain('Net profit · Nov 2026');
+    for (const w of ['#3416 · Nov 26', 'Nov 1–30 · $109.00 spent', 'Default label $7.40', 'ROAS and break-even ROAS']) {
+      if (w === 'ROAS and break-even ROAS') expect(s).toContain(w);
+      else expect(s).not.toContain(w);
+    }
+    mockParams.current = { id: String(listingIdOf('Cedar')), hide: 'rows' };
+    const rows = textOf(await render(<ListingDetailScreen />));
+    expect(rows).toContain('#3416 · Nov 26');
+    expect(rows).not.toContain('$204.00 ad revenue · 6 orders');
+    mockParams.current = { id: String(listingIdOf('Cedar')), hide: 'lower' };
+    const lower = textOf(await render(<ListingDetailScreen />));
+    expect(lower).not.toContain('Where the money went');
+    mockParams.current = {};
+  });
+});
+
 describe('S-07 other states', () => {
   it('no sales this month; unknown id', async () => {
     await setState(ww, 'thisMonth');

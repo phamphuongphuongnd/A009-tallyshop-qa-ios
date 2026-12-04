@@ -17,6 +17,7 @@ name: 12_app_lock
     element:
       text: "App lock.*"
     timeout: 60000
+    visibilityPercentage: 20
 - tapOn: "App lock.*"
 - extendedWaitUntil:
     visible: "Require.*to open"

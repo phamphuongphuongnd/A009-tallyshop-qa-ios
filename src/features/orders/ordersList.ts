@@ -113,20 +113,45 @@ function rowOf(model: EngineModel, r: OrderResult, payouts: ReturnType<typeof pa
   };
 }
 
-/** Orders of the shops dated in the period, newest first (same day: higher order number first). */
+/**
+ * Orders of the shops dated in the period, newest first (same day: higher order number first), as engine results — no
+ * rows built (r7: building a row for each of 20,000 orders took ~0.5 s on the A13; the screen needs a screenful).
+ * The engine keeps each shop oldest first, so this is a reverse walk (shops merged by date, then shop id).
+ */
+export function orderResultsNewestFirst(model: EngineModel, shopIds: readonly Id[], period: Period): OrderResult[] {
+  const lists = shopIds
+    .map((id) => {
+      const s = sliceByDate(model.ordersByShop.get(id) ?? [], period);
+      return { id: Number(id), s, i: s.length - 1 };
+    })
+    .filter((l) => l.s.length > 0);
+  const out: OrderResult[] = [];
+  if (lists.length === 1) {
+    const { s } = lists[0];
+    for (let i = s.length - 1; i >= 0; i--) out.push(s[i]);
+    return out;
+  }
+  for (;;) {
+    let best: (typeof lists)[number] | null = null;
+    let bestDate = '';
+    for (const l of lists) {
+      if (l.i < 0) continue;
+      const d = l.s[l.i].order.orderDate;
+      if (best === null || d > bestDate || (d === bestDate && l.id < best.id)) {
+        best = l;
+        bestDate = d;
+      }
+    }
+    if (best === null) return out;
+    out.push(best.s[best.i--]);
+  }
+}
+
+/** Rows for every order of the period (tests, bench; the screen builds rows for the page on screen only). */
 export function buildOrderRows(model: EngineModel, shopIds: readonly Id[], period: Period): OrderRow[] {
   const payouts = payoutStatusByOrder(model, shopIds);
   const titleOf = titleMaker();
-  const rows: OrderRow[] = [];
-  for (const id of shopIds) for (const r of sliceByDate(model.ordersByShop.get(id) ?? [], period)) rows.push(rowOf(model, r, payouts, titleOf));
-  // The engine sorts oldest first (date, then order number); reverse that, shops merged.
-  const rank = new Map<number, number>();
-  for (const id of shopIds) (model.ordersByShop.get(id) ?? []).forEach((r, i) => rank.set(Number(r.order.id), i));
-  return rows.sort((a, b) => {
-    if (a.orderDate !== b.orderDate) return a.orderDate < b.orderDate ? 1 : -1;
-    if (a.shopId !== b.shopId) return a.shopId - b.shopId;
-    return (rank.get(b.orderId) ?? 0) - (rank.get(a.orderId) ?? 0);
-  });
+  return orderResultsNewestFirst(model, shopIds, period).map((r) => rowOf(model, r, payouts, titleOf));
 }
 
 export function matchesFilter(row: OrderRow, filter: OrderFilter): boolean {
@@ -202,10 +227,60 @@ export function flattenGroups(groups: readonly OrderDayGroup[]): OrderListItem[]
   return out;
 }
 
-export interface OrdersListView {
+type PayoutMap = ReturnType<typeof payoutStatusByOrder>;
+
+/** Listing names normalised once per model (search compares them on every keystroke). */
+const normalizedNames = new WeakMap<EngineModel, Map<Id, string>>();
+function searchName(model: EngineModel, listingId: Id): string {
+  let m = normalizedNames.get(model);
+  if (!m) normalizedNames.set(model, (m = new Map()));
+  let n = m.get(listingId);
+  if (n === undefined) m.set(listingId, (n = normalizeName(model.listingById.get(listingId)?.name ?? t('orders:s10.unknownListing'))));
+  return n;
+}
+
+/** `matchesFilter` + `matchesQuery` + the listing filter on the engine result, before any row exists. */
+function resultMatcher(
+  model: EngineModel,
+  o: { filter: OrderFilter; query: string; listingId?: number | null },
+  payouts: PayoutMap,
+): ((r: OrderResult) => boolean) | null {
+  const q = normalizeName(o.query);
+  const digits = q.replace(/^#/, '');
+  const numeric = /^\d+$/.test(digits);
+  const { filter, listingId } = o;
+  if (filter === 'all' && q === '' && !listingId) return null;
+  return (r) => {
+    if (listingId && !r.items.some((it) => Number(it.listingId) === listingId)) return false;
+    switch (filter) {
+      case 'offsite':
+        if (!r.order.offsite) return false;
+        break;
+      case 'refunded':
+        if (!(r.refundAmount > 0)) return false;
+        break;
+      case 'estLabel':
+        if (!r.labelEstimated) return false;
+        break;
+      case 'held': {
+        const s = payouts.get(r.order.id)?.status;
+        if (s !== 'held' && s !== 'partly') return false;
+        break;
+      }
+    }
+    if (q === '') return true;
+    if (numeric && r.order.etsyOrderId?.includes(digits)) return true;
+    return r.items.some((it) => searchName(model, it.listingId).includes(q));
+  };
+}
+
+export interface OrdersPage {
   /** Orders in the period before filter / search (0 → the "No orders in …" empty state with [Import CSV] [Add order]). */
   totalInPeriod: number;
+  /** The first `limit` orders that match, newest first. */
   rows: OrderRow[];
+  /** More matching orders after `rows` (the list asks for the next page at its end). */
+  hasMore: boolean;
   groups: OrderDayGroup[];
   /** `groups` flattened for the FlatList. */
   items: OrderListItem[];
@@ -217,16 +292,38 @@ export function filterFromRoute(f: string | string[] | undefined): OrderFilter {
   return v === 'estimated_label' ? 'estLabel' : v === 'offsite' || v === 'refunded' || v === 'held' ? v : 'all';
 }
 
+/**
+ * One page of S-10 (r7): walks the newest-first results, keeps the first `limit` that pass the filter / search, and
+ * builds rows only for those. `results` = `orderResultsNewestFirst(...)` and `payouts` = `payoutStatusByOrder(...)`,
+ * both kept per model by the screen (period / filter / search changes don't recompute them).
+ */
+export function ordersPage(
+  model: EngineModel,
+  o: { filter: OrderFilter; query: string; listingId?: number | null; limit: number },
+  results: readonly OrderResult[],
+  payouts: PayoutMap,
+): OrdersPage {
+  const match = resultMatcher(model, o, payouts);
+  const hits: OrderResult[] = [];
+  let hasMore = false;
+  for (const r of results) {
+    if (match && !match(r)) continue;
+    if (hits.length >= o.limit) {
+      hasMore = true;
+      break;
+    }
+    hits.push(r);
+  }
+  const titleOf = titleMaker();
+  const rows = hits.map((r) => rowOf(model, r, payouts, titleOf));
+  const groups = groupByDay(rows);
+  return { totalInPeriod: results.length, rows, hasMore, groups, items: flattenGroups(groups) };
+}
+
+/** Every matching order (tests): `ordersPage` without a limit. */
 export function ordersListView(
   model: EngineModel,
   o: { shopIds: readonly Id[]; period: Period; filter: OrderFilter; query: string; listingId?: number | null },
-  /** `buildOrderRows(model, shopIds, period)` already built (the screen keeps it per model — B-19). */
-  built?: readonly OrderRow[],
-): OrdersListView {
-  let all = built ?? buildOrderRows(model, o.shopIds, o.period);
-  // S-07 "See all" → the orders of one listing.
-  if (o.listingId) all = all.filter((r) => r.listingIds.includes(o.listingId as number));
-  const rows = filterOrders(all, o.filter, o.query);
-  const groups = groupByDay(rows);
-  return { totalInPeriod: all.length, rows, groups, items: flattenGroups(groups) };
+): OrdersPage {
+  return ordersPage(model, { ...o, limit: Infinity }, orderResultsNewestFirst(model, o.shopIds, o.period), payoutStatusByOrder(model, o.shopIds));
 }

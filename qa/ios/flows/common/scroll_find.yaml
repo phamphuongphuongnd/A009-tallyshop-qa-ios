@@ -13,13 +13,13 @@ appId: com.mandaglobalvn.tallyshop
           commands:
             - swipe:
                 start: 50%, 86%
-                end: 50%, 42%
+                end: 50%, 56%
                 duration: 500
       - runFlow:
           when:
             true: ${DIR == 'up'}
           commands:
             - swipe:
-                start: 50%, 42%
+                start: 50%, 56%
                 end: 50%, 86%
                 duration: 500

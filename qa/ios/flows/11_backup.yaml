@@ -18,6 +18,7 @@ name: 11_backup
     element:
       text: "Backup & restore.*"
     timeout: 60000
+    visibilityPercentage: 20
 - tapOn: "Backup & restore.*"
 - extendedWaitUntil:
     visible: "Back up now"
@@ -25,7 +26,7 @@ name: 11_backup
 - takeScreenshot: ${LANE}_11a_s23
 - tapOn: "Back up now"
 - extendedWaitUntil:
-    visible: "Set a backup password"
+    visible: "Set a backup password|Backup password"
     timeout: 10000
 - takeScreenshot: ${LANE}_11a2_password_sheet
 - runFlow:
@@ -42,8 +43,15 @@ name: 11_backup
       - extendedWaitUntil:
           notVisible: "Set a backup password"
           timeout: 30000
+      - runFlow:
+          when:
+            true: ${LANE.startsWith('se')}
+          commands:
+            - extendedWaitUntil:
+                visible: ".*Copy.*|.*Save to Files.*|.*Tallyshop-backup.*"
+                timeout: 25000
       - waitForAnimationToEnd:
-          timeout: 8000
+          timeout: 3000
       - takeScreenshot: ${LANE}_11c_share_sheet
       # The share sheet has no Close button: dismiss it by tapping the area above it (iPad: popover dismiss region).
       - tapOn:
@@ -86,7 +94,17 @@ name: 11_backup
       - waitForAnimationToEnd:
           timeout: 3000
       - takeScreenshot: ${LANE}_11g_on_my_iphone
-      - tapOn: "Open"
+      - runFlow:
+          when:
+            true: ${LANE.startsWith('se')}
+          commands:
+            - tapOn: "Open"
+      - runFlow:
+          when:
+            true: ${LANE.startsWith('ipad')}
+          commands:
+            - tapOn:
+                point: "84%,29%"
       - extendedWaitUntil:
           visible: ".*Weekly to .*"
           timeout: 60000

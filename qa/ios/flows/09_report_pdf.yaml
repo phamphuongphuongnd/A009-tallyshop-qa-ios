@@ -16,6 +16,7 @@ name: 09_report_pdf
     element:
       text: "Reports.*"
     timeout: 60000
+    visibilityPercentage: 20
 - tapOn: "Reports.*"
 # On iPhone SE "Export" is below the preview: wait for the form instead.
 - runFlow:
@@ -31,6 +32,7 @@ name: 09_report_pdf
     element:
       text: "Format"
     timeout: 40000
+    visibilityPercentage: 20
 - takeScreenshot: ${LANE}_09a_reports
 - tapOn: "Year"
 - tapOn: "PDF.*"
@@ -47,6 +49,7 @@ name: 09_report_pdf
     element:
       text: ".*tallyshop-willow-wick-2026\\.pdf.*"
     timeout: 60000
+    visibilityPercentage: 20
 - takeScreenshot: ${LANE}_09b_year_pdf
 - runFlow:
     when:
@@ -61,9 +64,19 @@ name: 09_report_pdf
     element:
       text: "Export"
     timeout: 60000
+    visibilityPercentage: 20
 - tapOn: "Export"
+# Timing for B-112: the time from the Export tap to the share sheet = tapOn + this wait (commands.json "duration").
+# iPhone sheet shows after ~2 s only if the fallback kicked in; a direct present is under a second.
+- runFlow:
+    when:
+      true: ${LANE.startsWith('se')}
+    commands:
+      - extendedWaitUntil:
+          visible: ".*Copy.*|.*Save to Files.*|.*PDF Document.*|.*CSV Document.*|.*Tallyshop-backup.*"
+          timeout: 25000
 - waitForAnimationToEnd:
-    timeout: 8000
+    timeout: 3000
 - takeScreenshot: ${LANE}_09c_share_sheet
 - runFlow:
     when:
@@ -74,9 +87,20 @@ name: 09_report_pdf
 - tapOn:
     text: "dismiss popup"
     optional: true
-- tapOn:
-    point: "50%,12%"
-    optional: true
+- runFlow:
+    when:
+      true: ${LANE.startsWith('se')}
+    commands:
+      - tapOn:
+          point: "50%,12%"
+          optional: true
+- runFlow:
+    when:
+      true: ${LANE.startsWith('ipad')}
+    commands:
+      - tapOn:
+          point: "50%,2%"
+          optional: true
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_09d_after_share
@@ -88,16 +112,37 @@ name: 09_report_pdf
     element:
       text: "Export"
     timeout: 60000
+    visibilityPercentage: 20
 - tapOn: "Export"
+# Timing for B-112: the time from the Export tap to the share sheet = tapOn + this wait (commands.json "duration").
+# iPhone sheet shows after ~2 s only if the fallback kicked in; a direct present is under a second.
+- runFlow:
+    when:
+      true: ${LANE.startsWith('se')}
+    commands:
+      - extendedWaitUntil:
+          visible: ".*Copy.*|.*Save to Files.*|.*PDF Document.*|.*CSV Document.*|.*Tallyshop-backup.*"
+          timeout: 25000
 - waitForAnimationToEnd:
-    timeout: 8000
+    timeout: 3000
 - takeScreenshot: ${LANE}_09e_csv_share
 - tapOn:
     text: "dismiss popup"
     optional: true
-- tapOn:
-    point: "50%,12%"
-    optional: true
+- runFlow:
+    when:
+      true: ${LANE.startsWith('se')}
+    commands:
+      - tapOn:
+          point: "50%,12%"
+          optional: true
+- runFlow:
+    when:
+      true: ${LANE.startsWith('ipad')}
+    commands:
+      - tapOn:
+          point: "50%,2%"
+          optional: true
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: ${LANE}_09f_after_csv_share

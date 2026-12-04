@@ -44,6 +44,49 @@ export function sum(values: readonly number[]): number {
 }
 
 /**
+ * Hands the `left` leftover cents (< n) to the parts with the largest remainder, earlier index on ties: the order is
+ * (rem desc, index asc). Few cents (or few parts): one scan per cent. Otherwise ONE sort — of encoded numbers in a
+ * Float64Array (native numeric sort, no comparator calls: the A13 profile had 121 ms self in comparator sorts) when
+ * every remainder is an integer small enough to encode exactly, else of the indexes with a comparator.
+ */
+function giveLeftover(out: number[], rem: number[], left: number): void {
+  const n = out.length;
+  if (left <= 0) return;
+  if (n <= 8 || left <= 2) {
+    while (left > 0) {
+      let best = 0;
+      for (let i = 1; i < n; i++) if (rem[i] > rem[best]) best = i;
+      out[best]++;
+      rem[best] = -1;
+      left--;
+    }
+    return;
+  }
+  let exact = true;
+  let max = 0;
+  for (let i = 0; i < n; i++) {
+    const r = rem[i];
+    if (r !== Math.floor(r) || r < 0) {
+      exact = false;
+      break;
+    }
+    if (r > max) max = r;
+  }
+  if (exact && (max + 1) * n < Number.MAX_SAFE_INTEGER) {
+    // key = rem·n + (n−1−i): ascending order of keys = (rem asc, index desc); walk it from the end.
+    const keys = new Float64Array(n);
+    for (let i = 0; i < n; i++) keys[i] = rem[i] * n + (n - 1 - i);
+    keys.sort();
+    for (let k = 0; k < left; k++) out[n - 1 - (keys[n - 1 - k] % n)]++;
+    return;
+  }
+  const order = new Array<number>(n);
+  for (let i = 0; i < n; i++) order[i] = i;
+  order.sort((a, b) => rem[b] - rem[a] || a - b);
+  for (let k = 0; k < left; k++) out[order[k]]++;
+}
+
+/**
  * Split `total` cents over `weights` by largest remainder; ties (and every leftover cent) go to the earlier index.
  * All weights 0 → everything to the first part (matches docs/sample-reference.js). Negative weights count as 0;
  * a negative total is split as its absolute value then negated.
@@ -72,23 +115,7 @@ export function allocate(total: number, weights: readonly number[]): number[] {
     left -= base;
   }
   // Hand out the leftover cents (< n): largest remainder first, earlier index on ties.
-  if (left > 0 && n > 8) {
-    // One sort instead of a rescan per leftover cent (O(n·left): ~4,000 steps for 100 listings, A13 allocate 331 ms
-    // for one year view). The same cents go to the same parts: "current largest, earlier on ties, then -1" is the
-    // order (rem desc, index asc), and left < number of parts with a remainder.
-    const order = new Array<number>(n);
-    for (let i = 0; i < n; i++) order[i] = i;
-    order.sort((a, b) => rem[b] - rem[a] || a - b);
-    for (let k = 0; k < left; k++) out[order[k]]++;
-    return out;
-  }
-  while (left > 0) {
-    let best = 0;
-    for (let i = 1; i < n; i++) if (rem[i] > rem[best]) best = i;
-    out[best]++;
-    rem[best] = -1;
-    left--;
-  }
+  giveLeftover(out, rem, left);
   return out;
 }
 
@@ -132,14 +159,7 @@ export function allocateMany(totals: readonly number[], weights: readonly number
       rem[i] = p - base * W;
       left -= base;
     }
-    // Leftover cents (< n): largest remainder first, earlier index on ties.
-    while (left > 0) {
-      let best = 0;
-      for (let i = 1; i < n; i++) if (rem[i] > rem[best]) best = i;
-      out[best]++;
-      rem[best] = -1;
-      left--;
-    }
+    giveLeftover(out, rem, left);
     if (neg) for (let i = 0; i < n; i++) out[i] = -out[i];
   }
   return outs;

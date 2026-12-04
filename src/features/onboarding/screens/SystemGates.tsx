@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { prewarmBackupCrypto } from '@/backup/prewarm';
+import { prewarmBackupCryptoSteps } from '@/backup/prewarm';
 import { registerBackupTask } from '@/backup/backgroundTask';
 import { db } from '@/db/client';
 import { ensureMigrated } from '@/db/migrate';
@@ -14,6 +14,7 @@ import { IOS_MODAL_SETTLE_MS } from '@/lock/settle';
 import { useNotificationSetup, useNotificationTaps } from '@/notifications/startup';
 import { runAfterStartup } from '@/services/afterStartup';
 import { router } from '@/services/router';
+import { cancelIdleTasks, replaceIdleTasks } from '@/state/idleQueue';
 import { useTheme } from '@/theme';
 import { Content, ErrorCard } from '@/ui';
 import { IS_IOS } from '@/ui/platform';
@@ -29,6 +30,8 @@ import { NotificationPrePrompt } from './NotificationPrePrompt';
  * 3. reminders planned, notification taps routed; 4. onboarding / first-shop redirect; 5. App lock + app-switcher cover;
  * 6. the one notification pre-prompt card once the seller has a shop.
  */
+const PREWARM_OWNER = 'backupPrewarm';
+
 export function SystemGates({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -44,15 +47,21 @@ export function SystemGates({ children }: { children: ReactNode }) {
         excludeAppFilesFromIcloud();
         setReady(true);
         // B-35 (1A): after Overview's first numbers, not in the middle of its model build — the backup task
-        // registration, then the backup crypto self-checks while idle, not on the first "Open backup" (B-17).
+        // registration, then the backup crypto self-checks (B-17) as 3 idle-queue steps, lowest priority, paused on
+        // touch: they load noble's AES tables (~140 ms on the A13), so never one block and never during the first screen.
         cancels.push(runAfterStartup(() => void registerBackupTask()));
-        cancels.push(runAfterStartup(prewarmBackupCrypto, 3000));
+        cancels.push(
+          runAfterStartup(
+            () => replaceIdleTasks(PREWARM_OWNER, prewarmBackupCryptoSteps().map((run) => ({ priority: 9, run })), 4000),
+          ),
+        );
       },
       () => alive && setFailed(true),
     );
     return () => {
       alive = false;
       for (const c of cancels) c();
+      cancelIdleTasks(PREWARM_OWNER);
     };
   }, [attempt]);
 

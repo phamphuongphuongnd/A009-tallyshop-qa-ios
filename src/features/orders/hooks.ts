@@ -26,8 +26,11 @@ import {
   type OrderFormValues,
   type SummaryContext,
 } from './orderForm';
-import { buildOrderRows, emptyText, orderChips, ordersListView, type OrderFilter } from './ordersList';
+import { emptyText, orderChips, orderResultsNewestFirst, ordersPage, payoutStatusByOrder, type OrderFilter } from './ordersList';
 import { findDuplicateOrder, listingChoices, loadOrderForEdit, saveOrderForm, variationChoices } from './orderSave';
+
+/** S-10 shows this many orders, then this many more each time the list reaches its end. */
+export const ORDERS_PAGE = 40;
 
 /**
  * S-10: the shop(s) and period on screen, search box, filter chips and the grouped rows. `periodLabel` = the header's
@@ -38,15 +41,27 @@ export function useOrdersList(o: { periodLabel: string; initialFilter?: OrderFil
   const [filter, setFilter] = useState<OrderFilter>(o.initialFilter ?? 'all');
   const [query, setQuery] = useState('');
   const { model, shopIds, sp } = useEngineModel('selected');
-  // B-19: rows built once per (model, shops, period); typing in search or a chip only filters them.
-  const built = memoForModel(model, ['s10', shopIds.join(','), sp.period.from, sp.period.to].join('|'), () => buildOrderRows(model, shopIds, sp.period));
-  const view = ordersListView(model, { shopIds, period: sp.period, filter, query, listingId: o.listingId }, built);
+  // r7: what costs on 20,000 orders is kept per model — the newest-first results of the period and the FIFO payout
+  // status of the shops; typing, a chip or the next page only filters them and builds rows for the page on screen.
+  const ids = shopIds.join(',');
+  const results = memoForModel(model, ['s10', ids, sp.period.from, sp.period.to].join('|'), () => orderResultsNewestFirst(model, shopIds, sp.period));
+  const payouts = memoForModel(model, `s10payouts|${ids}`, () => payoutStatusByOrder(model, shopIds));
+  // Pages of ORDERS_PAGE rows: the list asks for the next one at its end; another view starts again at the first.
+  const viewKey = [ids, sp.period.from, sp.period.to, filter, query, o.listingId ?? ''].join('|');
+  const [limit, setLimit] = useState({ key: viewKey, n: ORDERS_PAGE });
+  if (limit.key !== viewKey) setLimit({ key: viewKey, n: ORDERS_PAGE });
+  const n = limit.key === viewKey ? limit.n : ORDERS_PAGE;
+  const view = memoForModel(model, `s10page|${viewKey}|${n}`, () => ordersPage(model, { filter, query, listingId: o.listingId, limit: n }, results, payouts));
+  const hasMore = view.hasMore;
+  const loadMore = useCallback(() => setLimit((l) => (l.key === viewKey ? { key: l.key, n: l.n + ORDERS_PAGE } : l)), [viewKey]);
   return {
     filter,
     setFilter,
     query,
     setQuery,
     ...view,
+    /** The list's end was reached: show the next page (no-op when all are shown). */
+    loadMore: hasMore ? loadMore : undefined,
     chipsOf: orderChips,
     /** Shown when `rows` is empty. */
     empty: view.rows.length === 0 ? emptyText({ periodLabel: o.periodLabel, filter, query, totalInPeriod: view.totalInPeriod }) : null,

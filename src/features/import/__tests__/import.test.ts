@@ -6,6 +6,8 @@
 import fs from 'fs';
 import path from 'path';
 
+import { sql } from 'drizzle-orm';
+
 import { dumpAll } from '@/db/repos/data';
 import { listDeposits, listImports } from '@/db/repos/entries';
 import { createListing, getListing, listListings, listVariations } from '@/db/repos/listings';
@@ -42,6 +44,11 @@ const ITEMS = fs.readFileSync(path.join(FIX, 'willow-wick-order-items-2026-11.cs
 const ORDERS = fs.readFileSync(path.join(FIX, 'willow-wick-orders-2026-11.csv'), 'utf8');
 const DEPOSITS = fs.readFileSync(path.join(FIX, 'willow-wick-deposits-2026-11.csv'), 'utf8');
 const AT = '2026-12-02T10:15:00';
+
+/** A refund the seller entered with a return label (the CSV's refund must keep the label). */
+function setRefundFor(db: AppDb, orderId: number) {
+  db.run(sql.raw(`INSERT INTO refunds (order_id, refund_date, "full", amount_cents, restockable, return_label_cents, return_label_on_etsy) VALUES (${orderId}, '2026-11-20', 0, 100, 0, 450, 1)`));
+}
 
 /** Fake picker: returns `text` as the chosen file. */
 function source(text: string | null, o: { size?: number; pickThrows?: boolean; readThrows?: boolean } = {}): CsvFileSource {
@@ -277,6 +284,52 @@ describe('multi-row INSERT of new CSV orders', () => {
     const b = getOrderFull(db, findOrderByEtsyId(db, shopId, '9002')!.id)!;
     expect(b.refund).toMatchObject({ amountCents: 500, refundDate: TODAY, full: false, restockable: false });
     expect(listImports(db, shopId)[0]).toMatchObject({ created: 2, rows: 2 });
+  });
+});
+
+describe('updates of orders already in Tallyshop are written in batches', () => {
+  it('changed fields, replaced items, a refund added / replaced (return label kept), kept edits, the last of a repeated order wins', () => {
+    const { db, shopId, listingIds } = willowWithoutOrders();
+    const L = listingIds.get('L2')!;
+    const base = (n: string, extra: Partial<Parameters<typeof importOrdersCsv>[1]['orders'][number]> = {}) => ({
+      etsyOrderId: n,
+      orderDate: '2026-11-03',
+      shippingCents: 499,
+      salesTaxCents: 100,
+      items: [{ listingId: L, qty: 1, unitPriceCents: 3400 }],
+      ...extra,
+    });
+    importOrdersCsv(db, { shopId, kind: 'order_items', rows: 6, at: AT, orders: ['7001', '7002', '7003', '7004', '7005', "7'6"].map((n) => base(n)) });
+    const id = (n: string) => findOrderByEtsyId(db, shopId, n)!.id;
+    // 7003: a refund with a return label the seller set; 7005: edited by hand.
+    setRefundFor(db, id('7003'));
+    db.run(sql.raw(`UPDATE orders SET edited_by_user = 1 WHERE id = ${id('7005')}`));
+
+    const later = '2026-12-03T09:00:00';
+    const s = importOrdersCsv(db, {
+      shopId,
+      kind: 'order_items',
+      rows: 8,
+      at: later,
+      orders: [
+        base('7001', { salesTaxCents: 250, shippingCents: 599 }), // two fields
+        base('7002', { items: [{ listingId: L, qty: 3, unitPriceCents: 3000, etsyTransactionId: "t'1" }, { listingId: L, qty: 1, unitPriceCents: 500 }] }), // items replaced
+        base('7003', { refund: { amountCents: 777, refundDate: TODAY } }), // refund replaced
+        base('7004', { refund: { amountCents: 500, refundDate: TODAY } }), // refund added
+        base('7005', { salesTaxCents: 999 }), // kept
+        base("7'6", { procFeeActualCents: 321 }),
+        base('7001', { salesTaxCents: 333, shippingCents: 599 }), // the same order again: this one wins
+        base('7004', { refund: { amountCents: 500, refundDate: TODAY } }), // nothing new on top of the first
+      ],
+    });
+    expect({ created: s.created, updated: s.updated, kept: s.keptEdits, skipped: s.skipped }).toEqual({ created: 0, updated: 7, kept: 1, skipped: 0 });
+    const o = (n: string) => getOrderFull(db, id(n))!;
+    expect(o('7001').order).toMatchObject({ salesTaxCents: 333, shippingCents: 599, importedAt: later });
+    expect(o('7002').items.map((i) => [i.qty, i.unitPriceCents, i.etsyTransactionId])).toEqual([[3, 3000, "t'1"], [1, 500, null]]);
+    expect(o('7003').refund).toMatchObject({ amountCents: 777, refundDate: TODAY, full: false, returnLabelCents: 450, returnLabelOnEtsy: true });
+    expect(o('7004').refund).toMatchObject({ amountCents: 500, refundDate: TODAY });
+    expect(o('7005').order).toMatchObject({ salesTaxCents: 100, importedAt: AT });
+    expect(o("7'6").order).toMatchObject({ procFeeActualCents: 321, salesTaxCents: 100, shippingCents: 499, importedAt: later });
   });
 });
 

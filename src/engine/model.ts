@@ -141,16 +141,8 @@ function sortOrders(orders: readonly Order[]): Order[] {
     ids[i] = typeof o.id === 'string' ? o.id : String(o.id);
     idx[i] = i;
   }
-  idx.sort((a, b) => {
-    const da = day[a];
-    const db = day[b];
-    if (da !== db) {
-      // NaN = not a "YYYY-MM-DD" string: fall back to the text compare compareOrders uses.
-      if (da === da && db === db) return da - db;
-      const ta = orders[a].orderDate;
-      const tb = orders[b].orderDate;
-      if (ta !== tb) return ta < tb ? -1 : 1;
-    }
+  // Same-day tie-break of compareOrders: Etsy order number (numeric when both are), then id.
+  const sameDay = (a: number, b: number): number => {
     const sa = str[a];
     const sb = str[b];
     if (sa !== sb) {
@@ -163,7 +155,44 @@ function sortOrders(orders: readonly Order[]): Order[] {
     const ia = ids[a];
     const ib = ids[b];
     return ia < ib ? -1 : ia > ib ? 1 : 0;
-  });
+  };
+  let allDays = true;
+  for (let i = 0; i < n; i++) {
+    if (day[i] !== day[i]) {
+      allDays = false;
+      break;
+    }
+  }
+  if (allDays) {
+    // Perf (r7: arrayPrototypeSort 44 ms at 20k orders): bucket by day (a few hundred / thousand distinct days), sort the
+    // day keys, then only the orders of one day against each other. Same order as the full comparator sort.
+    const buckets = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) {
+      const b = buckets.get(day[i]);
+      if (b) b.push(i);
+      else buckets.set(day[i], [i]);
+    }
+    const days = [...buckets.keys()].sort((x, y) => x - y);
+    let k = 0;
+    for (const d of days) {
+      const b = buckets.get(d) as number[];
+      if (b.length > 1) b.sort(sameDay);
+      for (let j = 0; j < b.length; j++) idx[k++] = b[j];
+    }
+  } else {
+    idx.sort((a, b) => {
+      const da = day[a];
+      const db = day[b];
+      if (da !== db) {
+        // NaN = not a "YYYY-MM-DD" string: fall back to the text compare compareOrders uses.
+        if (da === da && db === db) return da - db;
+        const ta = orders[a].orderDate;
+        const tb = orders[b].orderDate;
+        if (ta !== tb) return ta < tb ? -1 : 1;
+      }
+      return sameDay(a, b);
+    });
+  }
   const out: Order[] = new Array(n);
   for (let i = 0; i < n; i++) out[i] = orders[idx[i]];
   return out;
@@ -187,7 +216,7 @@ export function buildModel(data: EngineData): EngineModel {
     else itemsByOrder.set(it.orderId, [it]);
   }
   const refundsByOrder = groupBy<Refund>(data.refunds, (r) => r.orderId);
-  for (const arr of refundsByOrder.values()) arr.sort((a, b) => (a.refundDate < b.refundDate ? -1 : a.refundDate > b.refundDate ? 1 : 0));
+  for (const arr of refundsByOrder.values()) if (arr.length > 1) arr.sort((a, b) => (a.refundDate < b.refundDate ? -1 : a.refundDate > b.refundDate ? 1 : 0));
   const unitCosts = buildUnitCostLookup(data.unitCosts);
 
   const orderById = new Map<Id, Order>();

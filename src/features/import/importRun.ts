@@ -120,6 +120,9 @@ function runOrderItems(db: AppDb, p: OrderItemsPreview, choices: Record<string, 
       salesTaxCents: o.salesTaxCents,
     }));
     importTrace('write.items', { ms: nowMs() - t0, listings: created.length });
+    // TODO(1A, perf): the main connection opens with enableChangeListener, so every row written (~1,500 for a 1,000-row
+    // file) sends an event to JS. If `import.write` / `import.after` stay high on the A13, write on a second connection
+    // with the listener off (as src/backup/native.ts does) and call markTablesChanged() once after the commit.
     const s = traced('write.db', () => importOrdersCsv(tx, { shopId: p.shopId, kind: dbKind.orderItems, fileName: p.fileName, rows: p.rowCount, orders, errors: toLog(p.errors), at }));
     return { ...s, newListingIds: created };
   });

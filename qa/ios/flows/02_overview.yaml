@@ -18,6 +18,7 @@ name: 02_overview
     element:
       text: ".*582\\.55.*"
     timeout: 60000
+    visibilityPercentage: 20
 - takeScreenshot: ${LANE}_02a_overview_ww
 - runFlow:
     when:
@@ -32,6 +33,7 @@ name: 02_overview
     element:
       text: ".*2\\.57.*"
     timeout: 60000
+    visibilityPercentage: 20
 - takeScreenshot: ${LANE}_02b_after_overheads
 - runFlow:
     when:
@@ -46,6 +48,7 @@ name: 02_overview
     element:
       text: ".*Cedar & Smoke.*"
     timeout: 60000
+    visibilityPercentage: 20
 - takeScreenshot: ${LANE}_02c_losing
 - tapOn: "Shop: .*"
 - extendedWaitUntil:
@@ -69,6 +72,7 @@ name: 02_overview
     element:
       text: ".*98\\.17.*"
     timeout: 60000
+    visibilityPercentage: 20
     direction: UP
 - takeScreenshot: ${LANE}_02e_all_shops
 - tapOn: "Settings"

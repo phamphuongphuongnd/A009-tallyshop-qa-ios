@@ -20,109 +20,117 @@ name: 06_order_refund
       - tapOn: "Willow & Wick.*"
       - waitForAnimationToEnd:
           timeout: 3000
-# Largest text: the Live summary block pushes the form down.
+- takeScreenshot: ${LANE}_06a0_add_order_sheet
 - runFlow:
     when:
-      true: ${LANE.includes('ax3')}
+      true: ${!LANE.includes('ax3')}
     commands:
+      # Largest text: the Live summary block pushes the form down.
       - runFlow:
-          file: common/scroll_find.yaml
-          env:
-            T: "Etsy order number"
-            DIR: down
-- scrollUntilVisible:
-    element:
-      text: "Etsy order number"
-    timeout: 40000
-- tapOn: "Etsy order number"
-- inputText: "9901"
-- takeScreenshot: ${LANE}_06a_order_keyboard
-# Number pad: the app adds a "Done" bar (B-102 fix); otherwise fall back to hideKeyboard.
-- tapOn:
-    text: "Done"
-    optional: true
-- runFlow:
-    when:
-      notVisible: "Listing, .*"
-    commands:
-      - hideKeyboard
-- waitForAnimationToEnd:
-    timeout: 2000
-- tapOn: "Listing, .*"
-- extendedWaitUntil:
-    visible: ".*Lavender Soy Candle 8 oz.*"
-    timeout: 10000
-- takeScreenshot: ${LANE}_06b_listing_picker
-- tapOn: ".*Lavender Soy Candle 8 oz.*"
-- waitForAnimationToEnd:
-    timeout: 3000
-- takeScreenshot: ${LANE}_06c_order_filled
-- runFlow:
-    when:
-      true: ${LANE.includes('ax3')}
-    commands:
+          when:
+            true: ${LANE.includes('ax3')}
+          commands:
+            - runFlow:
+                file: common/scroll_find.yaml
+                env:
+                  T: "Etsy order number"
+                  DIR: down
+      - scrollUntilVisible:
+          element:
+            text: "Etsy order number"
+          timeout: 40000
+          visibilityPercentage: 20
+      - tapOn: "Etsy order number"
+      - inputText: "9901"
+      - takeScreenshot: ${LANE}_06a_order_keyboard
+      # Number pad: the app adds a "Done" bar (B-102 fix); otherwise fall back to hideKeyboard.
+      - tapOn:
+          text: "Done"
+          optional: true
       - runFlow:
-          file: common/scroll_find.yaml
-          env:
-            T: "Save order"
-            DIR: down
-- scrollUntilVisible:
-    element:
-      text: "Save order"
-    timeout: 20000
-- takeScreenshot: ${LANE}_06d_live_summary
-- tapOn: "Save order"
-- waitForAnimationToEnd:
-    timeout: 5000
-- takeScreenshot: ${LANE}_06e_saved
-- assertNotVisible: "Save order"
-# The new order is dated today (December): listed under "This month".
-- runFlow: common/launch.yaml
-- tapOn: "Orders(, tab.*)?"
-- extendedWaitUntil:
-    visible: "Search order # or listing"
-    timeout: 10000
-- runFlow: common/this_month.yaml
-- extendedWaitUntil:
-    visible: "#9.*"
-    timeout: 10000
-- takeScreenshot: ${LANE}_06f_new_order_listed
-- runFlow: common/last_month.yaml
-# S-13 partial refund on #3401.
-- tapOn: "Search order # or listing"
-- inputText: "3401"
-- extendedWaitUntil:
-    visible: "#3401.*"
-    timeout: 10000
-- tapOn: "#3401.*"
-- runFlow:
-    when:
-      true: ${LANE.includes('ax3')}
-    commands:
+          when:
+            notVisible: "Listing, .*"
+          commands:
+            - hideKeyboard
+      - waitForAnimationToEnd:
+          timeout: 2000
+      - tapOn: "Listing, .*"
+      - extendedWaitUntil:
+          visible: ".*Lavender Soy Candle 8 oz.*"
+          timeout: 10000
+      - takeScreenshot: ${LANE}_06b_listing_picker
+      - tapOn: ".*Lavender Soy Candle 8 oz.*"
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - takeScreenshot: ${LANE}_06c_order_filled
       - runFlow:
-          file: common/scroll_find.yaml
-          env:
-            T: "Refund"
-            DIR: down
-- scrollUntilVisible:
-    element:
-      text: "Refund"
-    timeout: 15000
-- tapOn: "Refund"
-- extendedWaitUntil:
-    visible: "Partial refund"
-    timeout: 10000
-- takeScreenshot: ${LANE}_06g_refund_sheet
-- tapOn: "Partial refund"
-- tapOn: "Amount refunded"
-- inputText: "5"
-- waitForAnimationToEnd:
-    timeout: 2000
-- takeScreenshot: ${LANE}_06h_refund_keyboard
-# SE: the number pad covers the "Save refund" button (a tap lands on key 0) -> the header "Save" is the way out.
-- assertVisible: "Save"
-- tapOn: "Save"
-- extendedWaitUntil:
-    visible: ".*Refund.*5\\.00.*"
-    timeout: 10000
-- takeScreenshot: ${LANE}_06i_refunded
+          when:
+            true: ${LANE.includes('ax3')}
+          commands:
+            - runFlow:
+                file: common/scroll_find.yaml
+                env:
+                  T: "Save order"
+                  DIR: down
+      - scrollUntilVisible:
+          element:
+            text: "Save order"
+          timeout: 20000
+          visibilityPercentage: 20
+      - takeScreenshot: ${LANE}_06d_live_summary
+      - tapOn: "Save order"
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - takeScreenshot: ${LANE}_06e_saved
+      - assertNotVisible: "Save order"
+      # The new order is dated today (December): listed under "This month".
+      - runFlow: common/launch.yaml
+      - tapOn: "Orders(, tab.*)?"
+      - extendedWaitUntil:
+          visible: "Search order # or listing"
+          timeout: 10000
+      - runFlow: common/this_month.yaml
+      - extendedWaitUntil:
+          visible: "#9.*"
+          timeout: 10000
+      - takeScreenshot: ${LANE}_06f_new_order_listed
+      - runFlow: common/last_month.yaml
+      # S-13 partial refund on #3401.
+      - tapOn: "Search order # or listing"
+      - inputText: "3401"
+      - extendedWaitUntil:
+          visible: "#3401.*"
+          timeout: 10000
+      - tapOn: "#3401.*"
+      - runFlow:
+          when:
+            true: ${LANE.includes('ax3')}
+          commands:
+            - runFlow:
+                file: common/scroll_find.yaml
+                env:
+                  T: "Refund"
+                  DIR: down
+      - scrollUntilVisible:
+          element:
+            text: "Refund"
+          timeout: 15000
+          visibilityPercentage: 20
+      - tapOn: "Refund"
+      - extendedWaitUntil:
+          visible: "Partial refund"
+          timeout: 10000
+      - takeScreenshot: ${LANE}_06g_refund_sheet
+      - tapOn: "Partial refund"
+      - tapOn: "Amount refunded"
+      - inputText: "5"
+      - waitForAnimationToEnd:
+          timeout: 2000
+      - takeScreenshot: ${LANE}_06h_refund_keyboard
+      # SE: the number pad covers the "Save refund" button (a tap lands on key 0) -> the header "Save" is the way out.
+      - assertVisible: "Save"
+      - tapOn: "Save"
+      - extendedWaitUntil:
+          visible: ".*Refund.*5\\.00.*"
+          timeout: 10000
+      - takeScreenshot: ${LANE}_06i_refunded

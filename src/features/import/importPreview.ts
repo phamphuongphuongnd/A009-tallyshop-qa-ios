@@ -23,7 +23,7 @@ import {
 } from '@/csv';
 import { listDeposits } from '@/db/repos/entries';
 import { listListings } from '@/db/repos/listings';
-import { listOrdersFull } from '@/db/repos/orders';
+import { listOrdersByEtsyIds, listOrdersFull } from '@/db/repos/orders';
 import type { AppDb } from '@/db/types';
 import { formatMonth } from '@/features/orders/format';
 import { t } from '@/i18n';
@@ -83,10 +83,13 @@ export interface DepositsPreview extends PreviewBase {
 
 export type ImportPreview = OrderItemsPreview | OrdersPreview | DepositsPreview;
 
-/** What the shop already has, in 1B's shape (duplicate key = (shop, Etsy order id)). */
-export function existingOrders(db: AppDb, shopId: number): ExistingOrder[] {
+/**
+ * What the shop already has, in 1B's shape (duplicate key = (shop, Etsy order id)). With `numbers` (the file's order
+ * ids) only those orders are read — a file against 20,000 saved orders reads ~1,000, not all of them.
+ */
+export function existingOrders(db: AppDb, shopId: number, numbers?: readonly string[]): ExistingOrder[] {
   const out: ExistingOrder[] = [];
-  for (const o of listOrdersFull(db, { shopIds: [shopId] })) {
+  for (const o of numbers ? listOrdersByEtsyIds(db, shopId, numbers) : listOrdersFull(db, { shopIds: [shopId] })) {
     if (!o.order.etsyOrderId) continue;
     out.push({
       id: o.order.id,
@@ -174,7 +177,7 @@ export function buildImportPreview(db: AppDb, o: { shopId: number; fileName: str
     };
   }
 
-  const existing = existingOrders(db, shopId);
+  const existing = existingOrders(db, shopId, read.orders.map((r) => r.etsyOrderId));
   if (read.kind === 'orders') {
     const classified = classifyOrderRows(read.orders, existing);
     const summary = summarizeImport(read.rowCount, classified, errorRows);

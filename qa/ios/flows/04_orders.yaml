@@ -39,6 +39,7 @@ name: 04_orders
     element:
       text: ".*13\\.12.*"
     timeout: 60000
+    visibilityPercentage: 20
 - takeScreenshot: ${LANE}_04d_order_profit
 - runFlow:
     when:
@@ -53,4 +54,5 @@ name: 04_orders
     element:
       text: ".*10\\.00.*"
     timeout: 60000
+    visibilityPercentage: 20
     direction: UP

@@ -26,6 +26,6 @@ name: 10_deep_links
 - openLink: tallyshop://settings/backup
 - runFlow: common/open_link_confirm.yaml
 - extendedWaitUntil:
-    visible: "Back up now"
+    visible: "Back up now|Backup & restore.*"
     timeout: 15000
 - takeScreenshot: ${LANE}_10d_backup

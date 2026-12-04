@@ -1,6 +1,6 @@
 /** Ad entries in a period and the Estimated split of whole-shop entries (product.md §3.5). */
 import { daysInclusive, overlapDays } from './dates';
-import { allocate, mulDivRound } from './money';
+import { allocateMany, mulDivRound } from './money';
 import { boundedMemo } from './lru';
 import { firstOnOrAfter, type EngineModel } from './model';
 import type { AdEntry, Id, IsoDate, Period } from './types';
@@ -114,9 +114,7 @@ export function estimatedSplit(
   }
   let out: SplitShare[] | null = null;
   if (pos.length > 0) {
-    const sp = allocate(spendCents, weights);
-    const ar = allocate(adRevenueCents, weights);
-    const ao = allocate(adOrders, weights);
+    const [sp, ar, ao] = allocateMany([spendCents, adRevenueCents, adOrders], weights);
     out = new Array<SplitShare>(pos.length);
     for (let k = 0; k < pos.length; k++) {
       out[k] = { listingId: ids[pos[k]], revenueInRange: weights[k], spendCents: sp[k], adRevenueCents: ar[k], adOrders: ao[k] };

@@ -237,8 +237,18 @@ export function allShopsInPeriod(model: EngineModel, shopIds: readonly Id[], per
 
 /** S-04 "Losing money": up to `n` Listings with the most negative Net profit in the period. */
 export function worstListings(listings: readonly ListingPeriodResult[], n = 3): ListingPeriodResult[] {
-  return listings
-    .filter((l) => l.netProfit < 0)
-    .sort((a, b) => a.netProfit - b.netProfit)
-    .slice(0, n);
+  // The n smallest by insertion (no sort of every loser); ties keep the input order, like the stable sort did.
+  const out: ListingPeriodResult[] = [];
+  if (n <= 0) return out;
+  for (const l of listings) {
+    if (l.netProfit >= 0) continue;
+    if (out.length === n && l.netProfit >= out[n - 1].netProfit) continue;
+    let i = out.length < n ? out.length : n - 1;
+    while (i > 0 && out[i - 1].netProfit > l.netProfit) {
+      out[i] = out[i - 1];
+      i--;
+    }
+    out[i] = l;
+  }
+  return out;
 }

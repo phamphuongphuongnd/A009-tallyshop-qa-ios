@@ -27,9 +27,13 @@ export interface SharePorts {
 export async function shareLocalFile(ports: SharePorts, uri: string, options: ShareOptions): Promise<boolean> {
   const settle = ports.settle ?? settleModals;
   if (ports.isIos && ports.iosShare) {
-    await ports.iosShare(uri, options.dialogTitle);
-    await settle(true);
-    return true;
+    try {
+      await ports.iosShare(uri, options.dialogTitle);
+      await settle(true);
+      return true;
+    } catch {
+      // B-112: our sheet could not be shown (iPhone) — expo-sharing's one is the proven way; fall through to it.
+    }
   }
   if (!(await ports.available())) return false;
   await ports.expoShare(uri, options);

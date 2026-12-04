@@ -2,7 +2,7 @@
  * Perf round 4 (A13: allShopsInPeriod 642 ms, allocate 331 ms self): the faster allocate / estimatedSplit /
  * adsInPeriod / memoised shopInPeriod must give exactly the numbers of the straightforward versions kept here.
  */
-import { allocate, allShopsInPeriod, buildModel, estimatedSplit, shopInPeriod, type EngineData } from '..';
+import { allocate, allocateMany, allShopsInPeriod, worstListings, buildModel, compareOrders, estimatedSplit, shopInPeriod, type EngineData, type ListingPeriodResult } from '..';
 import { bigData } from '@/features/profit/testing/bigData';
 
 /** The previous allocate(): one leftover cent at a time to the current largest remainder (earlier index on ties). */
@@ -70,6 +70,54 @@ describe('allocate (leftover cents by sorting instead of rescanning)', () => {
   });
 });
 
+describe('allocateMany (one pass for several totals, leftover by one native sort)', () => {
+  it('equals allocate / the previous implementation per total, on many parts, ties and huge weights', () => {
+    const rand = rng(7);
+    for (let k = 0; k < 1500; k++) {
+      const n = 1 + Math.floor(rand() * (k % 10 === 0 ? 400 : 40));
+      const mode = k % 4;
+      const weights = Array.from({ length: n }, () =>
+        rand() < 0.2 ? 0 : mode === 0 ? 1 + Math.floor(rand() * 3) : mode === 1 ? Math.floor(rand() * 1e9) : Math.floor(rand() * 90000),
+      );
+      if (rand() < 0.05) weights[Math.floor(rand() * n)] = -3;
+      const totals = [Math.floor(rand() * 500000), Math.floor(rand() * 500000), Math.floor(rand() * 40), rand() < 0.2 ? -Math.floor(rand() * 9000) : 0];
+      const got = allocateMany(totals, weights);
+      totals.forEach((t, i) => {
+        expect(got[i]).toEqual(allocateReference(t, weights));
+        expect(got[i]).toEqual(allocate(t, weights));
+      });
+    }
+  });
+
+  it('fractional weights (no exact encoding) still give the previous result', () => {
+    const rand = rng(11);
+    for (let k = 0; k < 300; k++) {
+      const n = 9 + Math.floor(rand() * 50);
+      const weights = Array.from({ length: n }, () => rand() * 100);
+      const total = 1 + Math.floor(rand() * 5000);
+      expect(allocate(total, weights)).toEqual(allocateReference(total, weights));
+    }
+  });
+});
+
+describe('worstListings (insertion instead of sorting every loser)', () => {
+  it('equals filter + stable sort + slice, ties keep input order', () => {
+    const rand = rng(5);
+    for (let k = 0; k < 500; k++) {
+      const n = Math.floor(rand() * 30);
+      const rows = Array.from({ length: n }, (_, i) => ({ listingId: i, netProfit: Math.floor(rand() * 9) * (rand() < 0.5 ? -100 : 100) }) as unknown as ListingPeriodResult);
+      for (const take of [1, 3, 5]) {
+        const want = rows
+          .filter((l) => l.netProfit < 0)
+          .sort((a, b) => a.netProfit - b.netProfit)
+          .slice(0, take);
+        expect(worstListings(rows, take)).toEqual(want);
+        want.forEach((w, i) => expect(worstListings(rows, take)[i]).toBe(w));
+      }
+    }
+  });
+});
+
 describe('estimatedSplit / shopInPeriod on the 5k data set', () => {
   const data: EngineData = bigData(5000);
   const YEAR = { from: '2026-01-01', to: '2026-12-31' };
@@ -117,4 +165,36 @@ describe('estimatedSplit / shopInPeriod on the 5k data set', () => {
     const fresh = allShopsInPeriod(buildModel(data), [1, 2, 3], YEAR);
     expect(JSON.parse(JSON.stringify(all))).toEqual(JSON.parse(JSON.stringify(fresh)));
   });
+});
+
+describe('buildModel order sort (bucket by day) equals the comparator sort', () => {
+  const sequences = (data: EngineData, shopId: number) => buildModel(data).ordersByShop.get(shopId)?.map((r) => r.order.id);
+
+  function shuffledOrders(seed: number, mode: 'iso' | 'mixed') {
+    const rand = rng(seed);
+    const base = bigData(1500);
+    const orders = base.orders.map((o) => {
+      const day = 1 + Math.floor(rand() * 20); // few days → many same-day ties
+      const pick = rand();
+      const etsy = pick < 0.5 ? String(1000 + Math.floor(rand() * 30)) : pick < 0.6 ? null : pick < 0.8 ? `ZZ${Math.floor(rand() * 20)}` : String(Math.floor(rand() * 5));
+      const date = mode === 'mixed' && rand() < 0.05 ? `2026/12/${day}` : `2026-12-${String(day).padStart(2, '0')}`;
+      return { ...o, orderDate: date, etsyOrderId: etsy };
+    });
+    // Shuffle the input order too.
+    for (let i = orders.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [orders[i], orders[j]] = [orders[j], orders[i]];
+    }
+    return { ...base, orders };
+  }
+
+  for (const mode of ['iso', 'mixed'] as const) {
+    it(`same sequence per shop as sorting with compareOrders (${mode} dates, ties, text / null order numbers)`, () => {
+      const data = shuffledOrders(7, mode);
+      for (const shop of [1, 2, 3]) {
+        const want = data.orders.filter((o) => o.shopId === shop).sort(compareOrders).map((o) => o.id);
+        expect(sequences(data, shop)).toEqual(want);
+      }
+    });
+  }
 });

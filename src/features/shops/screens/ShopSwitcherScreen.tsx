@@ -35,7 +35,7 @@ export default function ShopSwitcherScreen() {
   const check = <IconCheck color={colors.primary} size={20} strokeWidth={2.5} />;
 
   return (
-    <RouteSheet id="S-03" title={t('listings:s03.sheetTitle')}>
+    <RouteSheet id="S-03" title={t('listings:s03.sheetTitle')} action={t('common:actions.done')} onAction={() => router.back()}>
       <ListGroup>
         <View style={!data.allShops.enabled && styles.dim} accessibilityState={{ disabled: !data.allShops.enabled }}>
           <ListRow
